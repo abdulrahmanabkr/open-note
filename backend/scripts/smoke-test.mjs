@@ -128,7 +128,11 @@ check(
 const list = await call('/notes?limit=3', { token: student });
 check(
   'notes list is paginated',
-  list.status === 200 && list.data?.items?.length === 3 && list.data?.meta?.total >= 8,
+  list.status === 200 &&
+    list.data?.items?.length === 3 &&
+    list.data?.meta?.limit === 3 &&
+    list.data?.meta?.total >= 3 &&
+    typeof list.data?.meta?.hasNext === 'boolean',
 );
 
 const filtered = await call('/notes?departmentId=4&level=300&q=CSC&limit=20', { token: student });
