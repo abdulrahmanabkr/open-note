@@ -2,7 +2,36 @@
 
 A campus note-sharing platform where students publish lecture notes, handouts and past questions as page images, and every student on campus can find and read them. A separate admin noticeboard carries school, educational and business updates.
 
-Built with **React + TypeScript** (frontend), **Node.js + Express** (backend) and **MySQL 8** (database).
+Built with **React + TypeScript** (frontend), **Node.js + Express** (backend) and **MySQL 8 / MariaDB 10.11** (database).
+
+**Live deployment**
+
+| Part | URL |
+| --- | --- |
+| Web app (AWS Amplify) | <https://main.d31yx1pzrkrp7o.amplifyapp.com> |
+| API (EC2 + nginx) | <https://opennote-abdul.duckdns.org/api> |
+| Health check | <https://opennote-abdul.duckdns.org/api/health> |
+
+---
+
+## Table of contents
+
+- [What is included](#what-is-included)
+- [Architecture](#architecture)
+- [Quick start (local development)](#quick-start-local-development)
+- [Demo accounts](#demo-accounts)
+- [Environment variables](#environment-variables)
+- [Project structure](#project-structure)
+- [How the main flows work](#how-the-main-flows-work)
+- [API reference](#api-reference)
+- [Database model](#database-model)
+- [Scripts](#scripts)
+- [Deployment to AWS (step by step)](#deployment-to-aws-step-by-step)
+- [Operations runbook](#operations-runbook)
+- [Troubleshooting](#troubleshooting)
+- [Security checklist](#security-checklist)
+- [Costs](#costs)
+- [Known limitations and next steps](#known-limitations-and-next-steps)
 
 ---
 
@@ -17,6 +46,7 @@ Built with **React + TypeScript** (frontend), **Node.js + Express** (backend) an
 - **Save/bookmark** notes and revisit them from a personal dashboard.
 - **Manage your own notes**: edit details, add pages, remove pages or delete the note.
 - **Profile page** to keep name, school, department, level, matric number and bio current.
+- **Profile pictures**: upload any JPG, PNG, WEBP, GIF or AVIF image (up to 8 MB), change it later or remove it to fall back to initials. The picture appears in the header, on your dashboard, on every note you publish and in the admin directory.
 
 ### For admins
 - **Three roles**: `student`, `admin`, `superadmin`.
@@ -27,17 +57,60 @@ Built with **React + TypeScript** (frontend), **Node.js + Express** (backend) an
 
 ### Design & UX
 - Editorial, responsive interface (Fraunces + Inter) that works from phone to desktop.
+- Colourful design system (violet/pink/amber/teal gradients) with light and dark sections.
 - URL-driven filters, so a search result can be bookmarked or shared.
 - Accessible forms with inline validation, toasts for feedback and friendly empty/error states.
 - Seeded demo content (8 notes, 5 announcements, 8 accounts) and local sample note pages.
 
 ---
 
-## Quick start
+## Architecture
+
+### Local development
+
+```
+Browser ──> Vite dev server :5173 ──> Express API :4000 ──> MySQL :3306 (or :3307)
+                                            └──> backend/uploads (images on disk)
+```
+
+- The frontend calls `VITE_API_URL` (default `http://localhost:4000/api`).
+- CORS on the API allows only the origins listed in `CLIENT_ORIGIN`.
+- Images are served by Express from `/uploads/...`.
+
+### Production deployment
+
+```
+Browser
+  │  HTTPS
+  ▼
+AWS Amplify Hosting  ────────────────►  static React build (frontend/dist)
+  │  HTTPS + CORS
+  ▼
+https://opennote-abdul.duckdns.org
+  │  nginx :443  (Let's Encrypt certificate)
+  ▼
+Express API :4000  (pm2, systemd)
+  │
+  ├──► MariaDB 10.11 :3306 (loopback only)
+  └──► /home/ec2-user/open-note/backend/uploads
+```
+
+| Part | Where it runs | Notes |
+| --- | --- | --- |
+| React frontend | **AWS Amplify Hosting** | Builds from GitHub `main`, output `frontend/dist` |
+| Express API | **EC2** (Amazon Linux 2023) | pm2 + systemd, behind nginx |
+| Database | **EC2** (MariaDB 10.11) | loopback only, not exposed to the internet |
+| Uploaded images | **EC2 disk** | `backend/uploads`, served by nginx via the API |
+| TLS certificate | **Let's Encrypt** (certbot) | auto-renewed by `certbot-renew.timer` |
+| DNS | **DuckDNS** | `opennote-abdul.duckdns.org` → Elastic IP |
+
+---
+
+## Quick start (local development)
 
 ### 1. Requirements
 - Node.js **20+** (tested on Node 24)
-- MySQL **8+**, or Docker for the included MySQL container
+- MySQL **8+** or MariaDB **10.11+**, or Docker for the included MySQL container
 
 ### 2. Install dependencies
 From the project root:
@@ -80,6 +153,8 @@ FLUSH PRIVILEGES;
 
 Then set `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD` and `DB_NAME` in `backend/.env`.
 
+> The schema also runs unchanged on MariaDB 10.11 (that is what production uses).
+
 ### 5. Create the schema and seed demo data
 
 ```bash
@@ -109,6 +184,39 @@ npm run dev:backend
 npm run dev:frontend
 ```
 
+### Local MySQL as a background service (optional, Linux)
+
+On this development machine MySQL runs on port **3307** with its data directory in `~/tmp/opennote-mysql`, managed by a systemd **user** service so it survives closing the terminal:
+
+```ini
+# ~/.config/systemd/user/opennote-mysql.service
+[Unit]
+Description=OpenNote development MySQL (port 3307)
+
+[Service]
+Type=simple
+ExecStart=/usr/sbin/mysqld --datadir=%h/tmp/opennote-mysql --port=3307 \
+  --bind-address=127.0.0.1 --socket=%h/tmp/opennote-mysql/mysql.sock \
+  --pid-file=%h/tmp/opennote-mysql/mysql.pid \
+  --log-error=%h/tmp/opennote-mysql/mysql.log --mysqlx=0
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=default.target
+```
+
+```bash
+systemctl --user daemon-reload
+systemctl --user enable --now opennote-mysql
+loginctl enable-linger "$USER"     # start at boot, before login
+systemctl --user status opennote-mysql
+```
+
+Set `DB_PORT=3307` in `backend/.env` to use it.
+
+> Without `enable-linger`, the service stops when the last login session ends — which is what caused the recurring "database unreachable" errors during development.
+
 ---
 
 ## Demo accounts
@@ -125,16 +233,48 @@ The login screen has buttons that fill the student and admin demo credentials fo
 
 ---
 
+## Environment variables
+
+### Backend (`backend/.env`)
+
+| Variable | Required | Default | Purpose |
+| --- | --- | --- | --- |
+| `NODE_ENV` | production | `development` | `production` enables strict secret checks and cache headers |
+| `PORT` | no | `4000` | API port |
+| `CLIENT_ORIGIN` | yes | `http://localhost:5173` | Allowed browser origins, comma-separated, no trailing slash |
+| `JWT_SECRET` | **yes** | dev fallback | Signing key for sessions; **required** when `NODE_ENV=production` |
+| `DB_HOST` | yes | `127.0.0.1` | Database host |
+| `DB_PORT` | yes | `3306` | Database port (`3307` on the dev machine) |
+| `DB_USER` | yes | `opennote` | Database user |
+| `DB_PASSWORD` | yes | `opennote` | Database password |
+| `DB_NAME` | yes | `opennote` | Database name |
+
+`config.ts` throws on startup if `NODE_ENV=production` and `JWT_SECRET` is missing. The server file is `chmod 600` and never committed.
+
+### Frontend (`frontend/.env` or Amplify environment variables)
+
+| Variable | Purpose |
+| --- | --- |
+| `VITE_API_URL` | Full API base **including `/api`**, e.g. `https://opennote-abdul.duckdns.org/api` |
+
+Notes:
+- Vite inlines this value **at build time** — changing it requires a rebuild/redeploy.
+- `client.ts` strips the trailing `/api` to build absolute image URLs (`API_ORIGIN`), so the `/api` suffix is required.
+- The JWT is stored in `localStorage` under `opennote.token` and lasts 7 days.
+
+---
+
 ## Project structure
 
 ```
 open-note/
+├── amplify.yml                     # AWS Amplify build spec (frontend only)
 ├── backend/
 │   ├── src/
 │   │   ├── config.ts              # env + upload limits
 │   │   ├── index.ts               # express app, CORS, static uploads
 │   │   ├── db/
-│   │   │   ├── schema.sql         # MySQL tables
+│   │   │   ├── schema.sql         # MySQL/MariaDB tables
 │   │   │   ├── pool.ts            # mysql2 pool
 │   │   │   ├── init.ts            # create DB + apply schema + seed
 │   │   │   └── seed.ts            # schools, courses, accounts, notes, updates
@@ -142,8 +282,9 @@ open-note/
 │   │   ├── middleware/            # auth/roles, multer uploads
 │   │   └── routes/                # auth, notes, announcements, taxonomy, admin, stats
 │   ├── uploads/
-│   │   ├── notes/                 # runtime user uploads (gitignored)
-│   │   └── samples/               # seeded sample note pages
+│   │   ├── notes/                 # runtime note pages (gitignored)
+│   │   ├── avatars/               # runtime profile pictures (gitignored)
+│   │   └── samples/               # seeded sample note pages (committed)
 │   └── scripts/smoke-test.mjs     # end-to-end API smoke test
 ├── frontend/
 │   └── src/
@@ -153,7 +294,7 @@ open-note/
 │       ├── pages/                 # home, note detail, post, dashboard, admin…
 │       ├── lib/format.ts          # dates, levels, numbers
 │       └── index.css              # design system
-├── docker-compose.yml             # MySQL 8.4
+├── docker-compose.yml             # MySQL 8.4 (local)
 └── package.json                   # convenience scripts
 ```
 
@@ -180,7 +321,16 @@ Every note response joins the publisher row and returns:
 }
 ```
 
-The note also carries `createdAt`; the UI shows both a relative time (“2 days ago”) and the exact date/time.
+The note also carries `createdAt`; the UI shows both a relative time ("2 days ago") and the exact date/time.
+
+### Profile pictures
+1. The student picks an image on `/profile` — JPG, PNG, WEBP, GIF or AVIF, up to 8 MB.
+2. The browser sends `multipart/form-data` to `POST /api/auth/me/avatar` with the field `avatar`.
+3. Multer stores it in `backend/uploads/avatars/<userId>/` and `users.avatar_path` is updated.
+4. The previous file is deleted, and the new picture is returned in the `user` payload so the UI updates immediately.
+5. `DELETE /api/auth/me/avatar` clears the column and deletes the file, so the initials avatar returns.
+
+The API exposes `avatarPath` on `user` and on every note's `publisher`; the frontend converts it to an absolute URL with `assetUrl()`. Uploading is only allowed for the signed-in user's own account.
 
 ### Filtering
 `GET /api/notes` accepts:
@@ -199,11 +349,19 @@ The note also carries `createdAt`; the UI shows both a relative time (“2 days 
 
 All filters combine with AND and are mirrored in the URL on the frontend.
 
+### Session handling
+- `POST /api/auth/login` returns `{ token, user }`.
+- The token is kept in `localStorage` (`opennote.token`) and restored on load.
+- `ProtectedRoute` redirects unauthenticated visitors to `/login?next=…`.
+- If an authenticated request returns `401`, the token is cleared and a global `opennote:unauthorized` event signs the UI out.
+- Because the token persists, opening the app while already signed in goes straight to the requested page (e.g. `/admin`) rather than showing the login form. Use **Sign out** to switch accounts.
+
 ---
 
 ## API reference
 
-Base URL: `http://localhost:4000/api`  
+Base URL (production): `https://opennote-abdul.duckdns.org/api`
+Local: `http://localhost:4000/api`
 Authenticated requests use `Authorization: Bearer <jwt>`.
 
 Everything except `POST /auth/register`, `POST /auth/login` and `/taxonomy` requires a signed-in user. The web app mirrors this: only `/login` and `/register` are reachable without a session; every other page redirects to the login screen.
@@ -215,6 +373,8 @@ Everything except `POST /auth/register`, `POST /auth/login` and `/taxonomy` requ
 | POST | `/auth/login` | public | Email/password login |
 | GET | `/auth/me` | auth | Current profile |
 | PATCH | `/auth/me` | auth | Update profile/class details |
+| POST | `/auth/me/avatar` | auth | Upload or replace the profile picture (multipart, field `avatar`) |
+| DELETE | `/auth/me/avatar` | auth | Remove the profile picture |
 
 ### Notes
 | Method | Path | Access | Purpose |
@@ -257,7 +417,7 @@ Uploads are served from `GET /uploads/...`.
 ## Database model
 
 - `schools` → `departments` → `courses`
-- `users` (role, school, department, level, matric number, bio)
+- `users` (role, school, department, level, matric number, bio, avatar path)
 - `notes` (publisher, department/school/course, level, session, type, views, downloads, timestamps)
 - `note_images` (one row per page, ordered)
 - `announcements` (category, pinned flag, author)
@@ -286,6 +446,7 @@ The full schema is in [`backend/src/db/schema.sql`](backend/src/db/schema.sql).
 | `npm run typecheck` | TypeScript check |
 | `npm run smoke` | End-to-end API test (API must be running) |
 | `npm run build` / `npm start` | Compile to `dist/` / run compiled API |
+| `npm run db:init` / `db:seed` | Schema + seed / seed only |
 
 ### Frontend
 | Command | What it does |
@@ -298,33 +459,719 @@ Run the smoke test after starting the API:
 
 ```bash
 cd backend
-API_URL=http://localhost:4000 node scripts/smoke-test.mjs
+API_URL=http://localhost:4000 npm run smoke
 ```
 
-It creates a temporary student, note and announcement, verifies permissions, uploads, downloads, bookmarks and admin routes, then deletes everything it created.
+It creates a temporary student, note and announcement, verifies permissions, uploads, downloads, bookmarks and admin routes, then deletes everything it created. Because `/api/notes` and `/api/announcements` require auth, the test sends the seeded student's token on those reads.
 
 ---
 
-## Production notes
+## Deployment to AWS (step by step)
 
-- Set a strong, unique `JWT_SECRET`; changing it signs everyone out.
-- Set `CLIENT_ORIGIN` to the deployed frontend URL (comma-separate multiple origins).
-- Serve the built frontend from any static host; point `VITE_API_URL` at the public API and rebuild.
-- For multiple API instances, move `backend/uploads` to shared/object storage. The DB stores paths, so only the storage layer needs changing.
-- Add HTTPS, rate limiting and a process manager (systemd/PM2) before public use.
-- Uploaded files are validated by MIME type, extension and size. Accepted formats are JPG, PNG, WEBP, GIF, AVIF, TIFF, BMP and PDF. Non-browser formats (PDF, TIFF, BMP) are converted to PNG page images with MuPDF before being stored. SVGs are used only for seeded sample pages.
-- Notes publish immediately by design. If you later want moderation, add a review status and an admin queue — the `notes.status` column already supports `published`/`hidden`.
+This is the exact procedure used for the current live deployment. Commands are for **Amazon Linux 2023**; the Ubuntu equivalents are noted where they differ.
+
+### Overview
+
+| Layer | Service | Why |
+| --- | --- | --- |
+| Frontend | Amplify Hosting | Free TLS, CDN, GitHub builds |
+| API | EC2 | The app writes files to disk and needs a long-running Node process |
+| Database | MariaDB on the same EC2 | Simple, cheap, private by default |
+| DNS/TLS | DuckDNS + Let's Encrypt | Free hostname and certificate |
+
+Amplify **cannot** run the Express API or MySQL — it only serves static files. Deploying the frontend alone leaves sign-in broken, which is why both parts are required.
+
+---
+
+### Part 1 — Frontend on Amplify
+
+#### 1.1 Connect the repository
+
+1. AWS Console → **Amplify** → **Create new app → Host web app**.
+2. Choose **GitHub**, authorise AWS, select `abdulrahmanabkr/open-note`, branch `main`.
+3. Leave **App root** empty — the repo's `amplify.yml` selects the frontend.
+
+#### 1.2 Build spec (`amplify.yml`, committed at the repo root)
+
+```yaml
+version: 1
+frontend:
+  phases:
+    preBuild:
+      commands:
+        - cd frontend
+        - npm ci --cache .npm --prefer-offline
+    build:
+      commands:
+        - npm run build
+  artifacts:
+    baseDirectory: frontend/dist
+    files:
+      - '**/*'
+  cache:
+    paths:
+      - frontend/node_modules/**/*
+```
+
+> The root `package.json` build script compiles **both** apps. If Amplify runs it without backend dependencies installed, the build fails with `sh: line 1: tsc: command not found`. The build spec above avoids that by building only `frontend/`.
+
+If Amplify ignores `amplify.yml`, paste the YAML into **App settings → Build settings → Edit**.
+
+A successful log looks like:
+
+```
+# Executing command: cd frontend
+# Executing command: npm run build
+> opennote-frontend@1.0.0 build
+> tsc --noEmit -p tsconfig.json && vite build
+```
+
+#### 1.3 Environment variable
+
+**Hosting → Environment variables** (branch `main`):
+
+```
+VITE_API_URL = https://opennote-abdul.duckdns.org/api
+```
+
+Rules:
+- Must be the **exact** URL — nothing before `https://`, nothing after `/api`.
+- Do **not** paste the DuckDNS website URL by mistake (`https://www.duckdns.org/dhttps://…` is a real failure mode).
+- Changing it does **not** rebuild automatically: run **Deployments → Redeploy this version**.
+
+#### 1.4 SPA rewrite rule
+
+Without it, refreshing `/login` or `/notes/1` returns a 404. In **Hosting → Rewrites and redirects → Manage → Add rule**:
+
+- **Source:** `</^[^.]+$|\.(?!(css|gif|ico|jpg|jpeg|js|png|txt|svg|woff|woff2|ttf|map|json|webp)$)([^.]+$)/>`
+- **Target address:** `/index.html`
+- **Type:** `200 (Rewrite)`
+
+If you use the **JSON editor** instead of the form, every backslash must be doubled:
+
+```json
+[
+  {
+    "source": "</^[^.]+$|\\.(?!(css|gif|ico|jpg|jpeg|js|png|txt|svg|woff|woff2|ttf|map|json|webp)$)([^.]+$)/>",
+    "target": "/index.html",
+    "status": "200"
+  }
+]
+```
+
+A simpler rule that also works for this app (routes have no dots, assets do):
+
+- **Source:** `</^[^.]*$/>` → **Target:** `/index.html` → **200 (Rewrite)**
+
+---
+
+### Part 2 — Backend + database on EC2
+
+#### 2.1 Launch the instance
+
+| Setting | Value used |
+| --- | --- |
+| Name | `opennote-api` |
+| AMI | Amazon Linux 2023 (Ubuntu 24.04 also works — see the note below) |
+| Type | `t3.micro` (1 GB) with 2 GB swap; `t3.small` is more comfortable |
+| Storage | 8 GB gp3 (25 GB recommended for real uploads) |
+| Key pair | `opennote-key` |
+| Elastic IP | associated, so the address never changes |
+
+Security group (`opennote-api-sg` recommended; the current one is the auto-created `launch-wizard-1`):
+
+| Type | Port | Source |
+| --- | --- | --- |
+| SSH | 22 | **My IP** |
+| HTTP | 80 | `0.0.0.0/0` (needed for certificate issuance + redirect) |
+| HTTPS | 443 | `0.0.0.0/0` |
+
+Never open `3306` or `4000`.
+
+#### 2.2 Connect
+
+```bash
+chmod 400 ~/Downloads/opennote-key.pem
+ssh -i ~/Downloads/opennote-key.pem ec2-user@<ELASTIC_IP>
+```
+
+Or add an alias to `~/.ssh/config`:
+
+```
+Host opennote
+    HostName 13.62.101.92
+    User ec2-user
+    IdentityFile ~/Downloads/opennote-key.pem
+    IdentitiesOnly yes
+```
+
+Then simply `ssh opennote`.
+
+> Amazon Linux logs in as `ec2-user`; Ubuntu images use `ubuntu`. `ubuntu@…` against Amazon Linux gives `Permission denied (publickey)`.
+
+#### 2.3 Install packages
+
+```bash
+sudo dnf install -y nginx mariadb1011-server git certbot python3-certbot-nginx nodejs20 nodejs20-npm
+sudo systemctl enable --now mariadb
+```
+
+Installed versions in production: nginx 1.30.7, Node 20.20.2 / npm 10.8.2, MariaDB 10.11.19, certbot 2.6.0.
+
+**Ubuntu equivalent:**
+
+```bash
+sudo apt update
+sudo apt install -y nginx mysql-server git certbot python3-certbot-nginx
+curl -fsSL https://deb.nodesource.com/setup_22.x | sudo -E bash -
+sudo apt install -y nodejs
+sudo systemctl enable --now mysql
+```
+
+**Why MariaDB and not MySQL 8?** Amazon Linux 2023 does not ship a MySQL server package (only MariaDB 10.5–12.3). MariaDB is wire-compatible with `mysql2`, and the schema (`InnoDB`, `utf8mb4`, `ENUM`, foreign keys, `ON DUPLICATE KEY UPDATE`) runs unchanged. If you specifically need MySQL 8, add Oracle's community repository or use RDS.
+
+#### 2.4 Add swap (1 GB instance only)
+
+```bash
+sudo fallocate -l 2G /swapfile
+sudo chmod 600 /swapfile
+sudo mkswap /swapfile
+sudo swapon /swapfile
+echo '/swapfile none swap sw 0 0' | sudo tee -a /etc/fstab
+```
+
+Tune MariaDB for a small box (`/etc/my.cnf.d/opennote.cnf`):
+
+```ini
+[mysqld]
+innodb_buffer_pool_size = 128M
+performance_schema = OFF
+max_connections = 50
+```
+
+```bash
+sudo systemctl restart mariadb
+```
+
+#### 2.5 Create the database and app user
+
+```bash
+sudo mariadb
+```
+
+```sql
+CREATE DATABASE opennote CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+CREATE USER 'opennote'@'localhost' IDENTIFIED BY '<strong-password>';
+CREATE USER 'opennote'@'127.0.0.1' IDENTIFIED BY '<strong-password>';
+GRANT ALL PRIVILEGES ON opennote.* TO 'opennote'@'localhost';
+GRANT ALL PRIVILEGES ON opennote.* TO 'opennote'@'127.0.0.1';
+FLUSH PRIVILEGES;
+```
+
+Create both host entries — the app connects over TCP to `127.0.0.1`, and name resolution can map that to `localhost`.
+
+Verify it listens only on loopback:
+
+```bash
+ss -ltn | grep 3306      # 127.0.0.1:3306
+mysql -h 127.0.0.1 -u opennote -p opennote -e "SELECT 1;"
+```
+
+#### 2.6 Clone, configure and build
+
+```bash
+cd ~
+git clone https://github.com/abdulrahmanabkr/open-note.git
+cd open-note/backend
+
+npm ci          # full install: tsc and tsx are needed to build and seed
+npm run build
+```
+
+Create `backend/.env` (`chmod 600`):
+
+```env
+NODE_ENV=production
+PORT=4000
+CLIENT_ORIGIN=https://main.d31yx1pzrkrp7o.amplifyapp.com
+
+JWT_SECRET=<openssl rand -hex 32>
+
+DB_HOST=127.0.0.1
+DB_PORT=3306
+DB_USER=opennote
+DB_PASSWORD=<strong-password>
+DB_NAME=opennote
+```
+
+```bash
+openssl rand -hex 32        # generate JWT_SECRET
+chmod 600 .env
+npm run db:init             # schema + seed (run once)
+```
+
+`CLIENT_ORIGIN` must match the Amplify URL exactly, with no trailing slash. Multiple origins are comma-separated. Changes require `pm2 restart opennote-api --update-env`.
+
+#### 2.7 Run the API with pm2
+
+```bash
+sudo npm install -g pm2
+cd ~/open-note/backend
+pm2 start dist/index.js --name opennote-api --time
+pm2 save
+sudo env PATH="$PATH:/usr/bin" pm2 startup systemd -u ec2-user --hp /home/ec2-user
+```
+
+This installs `pm2-ec2-user.service`, so the API starts on boot. Start pm2 from inside `backend/` — `config.uploadsDir` is `process.cwd()/uploads`.
+
+```bash
+pm2 ls
+pm2 logs opennote-api
+curl http://127.0.0.1:4000/api/health
+```
+
+#### 2.8 nginx reverse proxy
+
+`/etc/nginx/conf.d/opennote-api.conf`:
+
+```nginx
+server {
+    listen 80;
+    listen [::]:80;
+    server_name opennote-abdul.duckdns.org;
+
+    # note uploads: PDFs up to 50 MB plus rendered page images
+    client_max_body_size 200m;
+
+    location / {
+        proxy_pass http://127.0.0.1:4000;
+        proxy_http_version 1.1;
+        proxy_set_header Host              $host;
+        proxy_set_header X-Real-IP         $remote_addr;
+        proxy_set_header X-Forwarded-For   $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+
+        # PDF/TIFF page rendering can take a while
+        proxy_read_timeout 300s;
+        proxy_send_timeout 300s;
+    }
+}
+```
+
+The stock Amazon Linux `nginx.conf` contains a catch-all `server { listen 80; … }` that would shadow this one. It was commented out (lines 37–53) and the original saved as `/etc/nginx/nginx.conf.orig`.
+
+```bash
+sudo nginx -t
+sudo systemctl enable --now nginx
+sudo systemctl reload nginx
+curl -s http://127.0.0.1/api/health
+```
+
+SELinux on this instance is **Permissive**. If you switch it to Enforcing, allow nginx to reach the loopback API:
+
+```bash
+sudo setsebool -P httpd_can_network_connect 1
+```
+
+There is no host firewall (`firewalld` inactive); the security group is the firewall.
+
+---
+
+### Part 3 — DNS + HTTPS
+
+#### 3.1 DNS
+
+Create a free subdomain at [duckdns.org](https://www.duckdns.org) and point it at the Elastic IP:
+
+```
+opennote-abdul.duckdns.org  →  13.62.101.92
+```
+
+Verify from two public resolvers:
+
+```bash
+curl -s 'https://dns.google/resolve?name=opennote-abdul.duckdns.org&type=A'
+curl -s -H 'accept: application/dns-json' 'https://cloudflare-dns.com/dns-query?name=opennote-abdul.duckdns.org&type=A'
+```
+
+A real domain works the same way: add an `A` record (`api.example.com → 13.62.101.92`).
+
+#### 3.2 Certificate
+
+```bash
+sudo certbot --nginx \
+  -d opennote-abdul.duckdns.org \
+  --redirect \
+  --agree-tos \
+  --register-unsafely-without-email \
+  --non-interactive
+```
+
+Certbot edits the nginx server block, adds the 443 listener, and installs an HTTP→HTTPS redirect. Current certificate: ECDSA, valid until **2027-02-20**.
+
+```bash
+curl https://opennote-abdul.duckdns.org/api/health
+curl -I http://opennote-abdul.duckdns.org/api/health     # 301 → https
+```
+
+#### 3.3 Auto-renewal
+
+The package ships `certbot-renew.timer` **disabled**; enable it or the certificate silently expires:
+
+```bash
+sudo systemctl enable --now certbot-renew.timer
+systemctl list-timers | grep certbot
+sudo certbot renew --dry-run
+```
+
+---
+
+### Part 4 — Connect Amplify to the API
+
+1. Set `VITE_API_URL` to `https://opennote-abdul.duckdns.org/api`.
+2. **Redeploy** the branch (env changes alone do not rebuild).
+3. Hard-refresh the site (`Ctrl+Shift+R`) or open a cache-busting URL (`/login?cb=2`).
+4. Confirm the new bundle:
+
+```bash
+curl -s https://main.d31yx1pzrkrp7o.amplifyapp.com/login | grep -oE '/assets/[^"]+\.js'
+curl -s https://main.d31yx1pzrkrp7o.amplifyapp.com/assets/<new-bundle>.js \
+  | grep -oE 'https?://[a-zA-Z0-9_.:-]+/api'
+```
+
+The only URL printed must be `https://opennote-abdul.duckdns.org/api`.
+
+---
+
+### Part 5 — Verification checklist
+
+```bash
+# 1. API up on the server
+curl -s http://127.0.0.1:4000/api/health
+
+# 2. Public HTTPS
+curl -s https://opennote-abdul.duckdns.org/api/health
+
+# 3. Real login
+curl -s -X POST https://opennote-abdul.duckdns.org/api/auth/login \
+  -H 'Content-Type: application/json' \
+  -d '{"email":"zara@opennote.app","password":"Student1234!"}'
+
+# 4. CORS preflight from the Amplify origin
+curl -s -D - -o /dev/null -X OPTIONS https://opennote-abdul.duckdns.org/api/auth/login \
+  -H 'Origin: https://main.d31yx1pzrkrp7o.amplifyapp.com' \
+  -H 'Access-Control-Request-Method: POST' | grep -i access-control
+
+# 5. Uploads
+curl -s -o /dev/null -w '%{http_code}\n' \
+  https://opennote-abdul.duckdns.org/uploads/samples/note-page-1.svg
+
+# 6. Full API suite (on the server)
+cd ~/open-note/backend && API_URL=http://127.0.0.1:4000 npm run smoke
+```
+
+Browser: sign in, open a note (images load), create a note with an image.
+
+---
+
+### Current production inventory
+
+| Item | Value |
+| --- | --- |
+| Amplify app ID | `d31yx1pzrkrp7o` |
+| Amplify URL | `https://main.d31yx1pzrkrp7o.amplifyapp.com` |
+| AWS region / AZ | `eu-north-1` / `eu-north-1b` |
+| EC2 instance | `i-052e732064f7b8ff2` (t3.micro, Amazon Linux 2023.12) |
+| Elastic IP | `13.62.101.92` |
+| Security group | `launch-wizard-1` |
+| SSH | `ssh opennote` → `ec2-user@13.62.101.92` |
+| API base | `https://opennote-abdul.duckdns.org/api` |
+| App directory | `/home/ec2-user/open-note` |
+| Uploads | `/home/ec2-user/open-note/backend/uploads` |
+| Database | MariaDB 10.11.19, database `opennote`, user `opennote` |
+| Process manager | pm2 7.1.2, unit `pm2-ec2-user.service` |
+| Certificate | Let's Encrypt, expires 2027-02-20, auto-renew enabled |
+| Runtime versions | Node 20.20.2, nginx 1.30.7, certbot 2.6.0 |
+
+Secrets (JWT key, DB password) live only in `/home/ec2-user/open-note/backend/.env` on the instance.
+
+---
+
+## Operations runbook
+
+### Service control
+
+```bash
+# API
+pm2 ls
+pm2 restart opennote-api
+pm2 logs opennote-api --lines 100
+pm2 save
+
+# Database
+sudo systemctl status mariadb
+sudo systemctl restart mariadb
+
+# Web server / TLS
+sudo systemctl status nginx
+sudo nginx -t && sudo systemctl reload nginx
+```
+
+All three are enabled at boot: `nginx`, `mariadb`, `pm2-ec2-user`.
+
+### Logs
+
+| What | Where |
+| --- | --- |
+| API stdout / errors | `~/.pm2/logs/opennote-api-out.log`, `-error.log` |
+| nginx access / errors | `/var/log/nginx/access.log`, `error.log` |
+| MariaDB | `/var/log/mariadb/mariadb.log` |
+| Let's Encrypt | `/var/log/letsencrypt/letsencrypt.log` |
+| systemd | `journalctl -u nginx`, `journalctl -u mariadb` |
+
+### Deploy an update
+
+```bash
+ssh opennote
+cd ~/open-note
+git pull
+cd backend
+npm ci
+npm run build
+pm2 restart opennote-api
+```
+
+`dist/` is gitignored, so the build step is required. `npm run db:init` is safe to re-run: it applies the schema, additive migrations and seed data without overwriting existing rows.
+
+> **Schema changes:** `db:init` also applies additive migrations (for example `users.avatar_path`, added with the profile-picture feature). Run it once after pulling a release that adds a column, then restart pm2.
+
+> If `git pull` complains about local changes to `backend/scripts/smoke-test.mjs`, the deployed copy was patched to send auth tokens. Commit that fix from your machine first, or run `git checkout -- backend/scripts/smoke-test.mjs` on the server before pulling.
+
+Frontend updates deploy automatically when `main` is pushed (Amplify builds it). If only the API URL changes, update the Amplify env var and redeploy.
+
+### Backups and restore
+
+Nothing is backed up automatically yet. `~/backup.sh`:
+
+```bash
+#!/usr/bin/env bash
+set -euo pipefail
+cd /home/ec2-user/open-note/backend
+DBP=$(sed -n 's/^DB_PASSWORD=//p' .env)
+mkdir -p /home/ec2-user/backups
+STAMP=$(date +%F)
+
+mysqldump -h 127.0.0.1 -u opennote -p"$DBP" --single-transaction opennote \
+  | gzip > "/home/ec2-user/backups/db-$STAMP.sql.gz"
+
+tar czf "/home/ec2-user/backups/uploads-$STAMP.tgz" \
+  -C /home/ec2-user/open-note/backend uploads
+
+find /home/ec2-user/backups -type f -mtime +14 -delete
+```
+
+```bash
+chmod +x ~/backup.sh
+crontab -e
+# 0 3 * * * /home/ec2-user/backup.sh
+```
+
+Restore:
+
+```bash
+gunzip < db-YYYY-MM-DD.sql.gz | mysql -h 127.0.0.1 -u opennote -p opennote
+tar xzf uploads-YYYY-MM-DD.tgz -C /home/ec2-user/open-note/backend
+```
+
+Also enable **EBS snapshots** weekly — that covers the whole disk, including uploads and `.env`.
+
+### Certificates
+
+```bash
+sudo certbot certificates
+sudo certbot renew --dry-run
+sudo certbot --nginx -d <new-hostname>       # after adding DNS
+```
+
+Renewal runs twice daily via `certbot-renew.timer`; nginx is reloaded automatically.
+
+### Disk, memory and swap
+
+```bash
+df -h /
+free -h
+swapon --show
+du -sh ~/open-note/backend/uploads
+```
+
+To grow the EBS volume: EC2 console → **Volumes → Modify volume** → stop/start the instance if prompted, then:
+
+```bash
+sudo xfs_growfs /        # Amazon Linux (XFS)
+# sudo resize2fs /dev/nvme0n1p1   # ext4
+```
+
+Uploads grow with usage; plan for S3/EFS before hosting many large notes.
+
+### Secrets
+
+- Rotate `JWT_SECRET`: edit `backend/.env`, `pm2 restart opennote-api --update-env`. **All users are signed out.**
+- Rotate the DB password: `ALTER USER` in MariaDB, update `.env`, restart pm2.
+- Never commit `.env`; it is gitignored and `chmod 600`.
+
+### Allowed origins
+
+```bash
+nano ~/open-note/backend/.env
+# CLIENT_ORIGIN=https://main.d31yx1pzrkrp7o.amplifyapp.com,https://yourdomain.com
+pm2 restart opennote-api --update-env
+```
+
+Origins must match exactly — scheme included, no trailing slash.
+
+### Adding a custom domain
+
+1. Point the domain at Amplify (Amplify → **Domain management**) or at the EC2 Elastic IP (for the API).
+2. For a new API hostname: `sudo certbot --nginx -d api.example.com`, then update `VITE_API_URL` and redeploy.
+3. Add the Amplify custom domain to `CLIENT_ORIGIN` and restart pm2.
+
+### Moving to RDS / S3 later
+
+- **RDS:** create a MySQL 8 instance in the same VPC, allow `3306` from the EC2 security group, then set `DB_HOST` to the RDS endpoint and run `npm run db:init` once.
+- **S3 uploads:** the DB stores relative `/uploads/...` paths, so only the storage layer in `backend/src/middleware/upload.ts` and the static serving in `backend/src/index.ts` need to change.
 
 ---
 
 ## Troubleshooting
 
-**“Could not reach the server”** — the API is not running or `VITE_API_URL` is wrong. Check <http://localhost:4000/api/health>.
+### Amplify build
 
-**`ER_ACCESS_DENIED_ERROR` during `db:init`** — the credentials in `backend/.env` do not match your MySQL server. With Docker, the defaults work; otherwise create the user with the SQL above.
+| Symptom | Cause | Fix |
+| --- | --- | --- |
+| `sh: line 1: tsc: command not found` | Amplify ran the root `npm run build`, which compiles the backend without its dependencies | Use the committed `amplify.yml` (builds `frontend/` only), or paste it into Build settings |
+| Build log shows `> opennote@1.0.0 build` | Amplify is ignoring the repo build spec | App settings → Build settings → Edit → paste `amplify.yml` |
+| `Bad escaped character in JSON at position 34` | Single backslashes pasted into the rewrite **JSON** editor | Use the form editor, or double every backslash (`\\.`) |
+| Build succeeds but the site is unchanged | Env var changed without a rebuild, or CDN/browser cache | Redeploy; hard-refresh or add `?cb=1` |
+| Rewrite works but assets 404 | A rule matching files with extensions | Use the provided regex, which excludes css/js/images/fonts |
 
-**Images do not load** — make sure the API is on port 4000 and that `backend/uploads/notes` exists (it is created at startup). Seeded samples live in `backend/uploads/samples`.
+### "Could not reach the server. Is the API running?"
 
-**CORS error** — add the frontend origin to `CLIENT_ORIGIN` in `backend/.env` (comma-separated) and restart the API.
+That message comes from `fetch` throwing — it never received an HTTP response. Check, in order:
 
-**Port already in use** — change `PORT` in `backend/.env` and `VITE_API_URL` in `frontend/.env` to match.
+1. **Is the API up?** `curl https://opennote-abdul.duckdns.org/api/health`
+2. **Which URL is the bundle calling?** DevTools → Network → the failing request. Then:
+   ```bash
+   curl -s https://main.d31yx1pzrkrp7o.amplifyapp.com/login | grep -oE '/assets/[^"]+\.js'
+   ```
+   and grep that bundle for `/api`. If it still contains `api.yourdomain.com`, the env var was never fixed/redeployed.
+3. **Malformed env var:** a value like `https://www.duckdns.org/dhttps://opennote-abdul.duckdns.org/api` produces a CORS error against the DuckDNS website. The value must be exactly `https://opennote-abdul.duckdns.org/api`.
+4. **Mixed content:** an `http://` API from an `https://` page is blocked by the browser. The API must have a valid certificate.
+5. **Stale bundle:** the old build pointed at the placeholder. Compare the loaded asset hash with the one referenced by the current `index.html`.
+
+### CORS
+
+| Symptom | Cause | Fix |
+| --- | --- | --- |
+| `No 'Access-Control-Allow-Origin' header` | Origin not in `CLIENT_ORIGIN` | Add it exactly (scheme, host, port) and restart pm2 |
+| Works with curl, fails in browser | Browser enforces CORS; curl does not | Check the `Origin` request header and the `ACAO` response header |
+| 500 `Not allowed by CORS` in API logs | Unknown origin hit the API | Expected — only listed origins are allowed |
+
+### Database
+
+| Symptom | Cause | Fix |
+| --- | --- | --- |
+| "Database unreachable" on sign-in (local) | MySQL was started by a terminal that closed | Use the systemd user service + `loginctl enable-linger` |
+| `ER_ACCESS_DENIED_ERROR` | Wrong credentials or missing `'user'@'127.0.0.1'` | Recreate the user for both `localhost` and `127.0.0.1` |
+| `ECONNREFUSED 127.0.0.1:3306` | MariaDB not running | `sudo systemctl status mariadb` |
+| API logs `[db] could not connect` but starts | The app logs the error and still listens | Fix `.env`, restart pm2 |
+
+### Uploads and proxying
+
+| Symptom | Cause | Fix |
+| --- | --- | --- |
+| `413 Request Entity Too Large` | nginx limit | `client_max_body_size 200m;` + reload |
+| `502 Bad Gateway` | API not running | `pm2 status` / `pm2 logs` |
+| Images broken, API works | `VITE_API_URL` missing `/api` | Fix the env var and redeploy |
+| Profile picture rejected with 400 | File is not JPG, PNG, WEBP, GIF or AVIF | Convert it to one of those formats first |
+| Profile picture rejected as too large | Image exceeds 8 MB | Resize the picture before uploading |
+| Uploads disappear after redeploy | Container/ephemeral disk | This deployment uses EC2 disk, which persists; S3/EFS for multi-instance |
+| Slow first response | 1 GB instance + network path | Add swap, consider `t3.small`, or move region closer to users |
+
+### SSH
+
+| Symptom | Cause | Fix |
+| --- | --- | --- |
+| `Permission denied (publickey)` | Wrong username (`ubuntu` on Amazon Linux) | Use `ec2-user` |
+| `Connection timed out` | Security group not allowing your current IP | Update the SSH rule to **My IP** |
+| `UNPROTECTED PRIVATE KEY FILE` | Key is world-readable | `chmod 400 key.pem` |
+| `Host key verification failed` | IP reused by a new instance | `ssh-keygen -R <ip>` and reconnect |
+
+---
+
+## Security checklist
+
+- [x] `JWT_SECRET` is random (`openssl rand -hex 32`), stored only in `.env`
+- [x] `.env` is `chmod 600` and gitignored
+- [x] Database listens on `127.0.0.1` only; ports 3306/4000 never exposed
+- [x] Security group allows SSH from a single IP, 80/443 from anywhere
+- [x] HTTPS enforced with an auto-renewed certificate
+- [x] CORS restricted to the Amplify origin
+- [x] Passwords hashed with bcrypt
+- [x] Uploads validated by MIME type, extension and size
+- [ ] Replace `launch-wizard-1` with a named security group
+- [ ] Add rate limiting on `/api/auth/login`
+- [ ] Add automated backups + EBS snapshots
+- [ ] Consider AWS WAF or CloudFront in front of the API
+
+---
+
+## Costs
+
+Approximate, `eu-north-1`, on-demand (prices vary):
+
+| Item | Monthly |
+| --- | --- |
+| EC2 `t3.micro` | ~$8 (free tier eligible in some accounts) |
+| EBS 8 GB gp3 | ~$0.70 |
+| Public IPv4 (Elastic IP) | ~$3.60 |
+| Amplify Hosting | Free tier: 1000 build min + 15 GB served/month, then usage-based |
+| DuckDNS + Let's Encrypt | Free |
+
+A `t3.small` upgrade adds roughly $7/month.
+
+---
+
+## Known limitations and next steps
+
+- **Single instance.** No redundancy; if the instance dies, the API and DB are down. EBS snapshots + a restore runbook are the current mitigation.
+- **Uploads on local disk.** Fine for one instance, but not shared and not replicated. Move to S3 (or EFS) before scaling out.
+- **No automated backups yet.** Add the cron script and EBS snapshots.
+- **1 GB RAM / 8 GB disk.** Swap is enabled, but large PDF uploads and heavy builds will be slow. `t3.small` + 25 GB is the recommended baseline.
+- **No rate limiting** on auth endpoints.
+- **No moderation queue.** Notes publish immediately; `notes.status` already supports `published`/`hidden`.
+- **Latency.** The instance is in Stockholm; clients in West Africa see 0.2–1 s round trips (occasionally worse on mobile networks). A closer region would help.
+- **Certificate/domain.** DuckDNS is a free stopgap; a real domain is recommended for production.
+
+---
+
+## Useful one-liners
+
+```bash
+# health
+curl -s https://opennote-abdul.duckdns.org/api/health
+
+# tail API logs
+ssh opennote 'pm2 logs opennote-api --lines 50 --nostream'
+
+# restart everything
+ssh opennote 'pm2 restart opennote-api && sudo systemctl reload nginx'
+
+# DB shell
+ssh opennote 'mysql -h 127.0.0.1 -u opennote -p opennote'
+
+# disk + memory
+ssh opennote 'df -h /; free -h'
+
+# certificate expiry
+ssh opennote 'sudo certbot certificates | grep -E "Domains|Expiry"'
+```

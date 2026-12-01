@@ -1,9 +1,31 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import mysql from 'mysql2/promise';
+import type { Connection } from 'mysql2/promise';
 import 'dotenv/config';
 import { config } from '../config';
 import { seed } from './seed';
+
+/**
+ * `CREATE TABLE IF NOT EXISTS` never adds columns to a table that already
+ * exists, so additive changes to the schema live here. Re-running `db:init`
+ * therefore upgrades an existing database instead of only fresh ones.
+ */
+async function applyMigrations(connection: Connection): Promise<void> {
+  const columns: Array<{ table: string; column: string; definition: string }> = [
+    { table: 'users', column: 'avatar_path', definition: 'VARCHAR(255) NULL AFTER bio' },
+  ];
+
+  for (const { table, column, definition } of columns) {
+    try {
+      await connection.query(`ALTER TABLE \`${table}\` ADD COLUMN \`${column}\` ${definition}`);
+      console.log(`[db] added column ${table}.${column}`);
+    } catch (error) {
+      // ER_DUP_FIELDNAME means the column is already there — nothing to do.
+      if ((error as { code?: string }).code !== 'ER_DUP_FIELDNAME') throw error;
+    }
+  }
+}
 
 /**
  * Creates the database (if needed), applies schema.sql, then seeds demo data.
@@ -36,6 +58,8 @@ async function main(): Promise<void> {
     const schema = fs.readFileSync(path.join(__dirname, 'schema.sql'), 'utf8');
     await connection.query(schema);
     console.log('[db] schema applied');
+
+    await applyMigrations(connection);
   } finally {
     await connection.end();
   }

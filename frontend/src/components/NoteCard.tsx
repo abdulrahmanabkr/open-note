@@ -36,7 +36,7 @@ export function NoteCard({ note, saved = false }: { note: Note; saved?: boolean 
 
           <div className="note-card__footer">
             <div className="note-card__author">
-              <Avatar name={note.publisher.fullName} size="sm" />
+              <Avatar name={note.publisher.fullName} size="sm" src={note.publisher.avatarPath} />
               <div>
                 <strong>{note.publisher.fullName}</strong>
                 <span>{formatRelative(note.createdAt)}</span>

@@ -203,7 +203,7 @@ export function NoteDetailPage() {
 
           <div className="detail-head__meta">
             <div className="detail-head__author">
-              <Avatar name={note.publisher.fullName} />
+              <Avatar name={note.publisher.fullName} src={note.publisher.avatarPath} />
               <div>
                 <strong>{note.publisher.fullName}</strong>
                 <span>
@@ -316,7 +316,7 @@ export function NoteDetailPage() {
         <aside className="detail-aside">
           <div className="publisher-card">
             <div className="publisher-card__top">
-              <Avatar name={note.publisher.fullName} size="lg" />
+              <Avatar name={note.publisher.fullName} size="lg" src={note.publisher.avatarPath} />
               <div>
                 <span className="eyebrow">Published by</span>
                 <h3>{note.publisher.fullName}</h3>

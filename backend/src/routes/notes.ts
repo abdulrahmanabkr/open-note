@@ -37,6 +37,7 @@ interface NoteRow extends RowDataPacket {
   publisher_level: string | null;
   publisher_department: string | null;
   publisher_role: string;
+  publisher_avatar: string | null;
   cover_image: string | null;
   image_count: number;
 }
@@ -47,7 +48,7 @@ const NOTE_SELECT = `
          n.view_count, n.download_count, n.created_at, n.updated_at,
          s.name AS school_name, d.name AS department_name,
          u.id AS publisher_id, u.full_name AS publisher_name, u.level AS publisher_level,
-         pd.name AS publisher_department, u.role AS publisher_role,
+         pd.name AS publisher_department, u.role AS publisher_role, u.avatar_path AS publisher_avatar,
          (SELECT ni.file_path FROM note_images ni WHERE ni.note_id = n.id ORDER BY ni.sort_order, ni.id LIMIT 1) AS cover_image,
          (SELECT COUNT(*) FROM note_images ni2 WHERE ni2.note_id = n.id) AS image_count
   FROM notes n
@@ -90,6 +91,7 @@ function mapNote(row: NoteRow) {
       level: row.publisher_level,
       departmentName: row.publisher_department,
       role: row.publisher_role,
+      avatarPath: row.publisher_avatar,
     },
   };
 }

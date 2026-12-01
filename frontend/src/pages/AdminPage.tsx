@@ -535,7 +535,7 @@ export function AdminPage() {
                       <tr key={person.id}>
                         <td>
                           <div className="person-cell">
-                            <Avatar name={person.fullName} size="sm" />
+                            <Avatar name={person.fullName} size="sm" src={person.avatarPath} />
                             <div>
                               <strong>{person.fullName}</strong>
                               <span>{person.email}</span>

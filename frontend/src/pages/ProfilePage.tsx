@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useState, type ChangeEvent, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { ApiError, api } from '../api/client';
 import type { Taxonomy, User } from '../api/types';
@@ -7,6 +7,9 @@ import { ErrorNotice } from '../components/ErrorNotice';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import { formatDate, levelLabel } from '../lib/format';
+
+const MAX_AVATAR_BYTES = 8 * 1024 * 1024;
+const AVATAR_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/avif'];
 
 export function ProfilePage() {
   const { user, setUser } = useAuth();
@@ -22,6 +25,7 @@ export function ProfilePage() {
   });
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [avatarBusy, setAvatarBusy] = useState(false);
 
   useEffect(() => {
     api.get<Taxonomy>('/taxonomy').then(setTaxonomy).catch(() => undefined);
@@ -68,6 +72,50 @@ export function ProfilePage() {
     }
   };
 
+  const handleAvatarChange = async (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    // Clear the input so choosing the same file again still fires `change`.
+    event.target.value = '';
+    if (!file) return;
+
+    if (!AVATAR_TYPES.includes(file.type)) {
+      setError('Choose a JPG, PNG, WEBP, GIF or AVIF image.');
+      return;
+    }
+    if (file.size > MAX_AVATAR_BYTES) {
+      setError('That picture is larger than 8 MB. Choose a smaller image.');
+      return;
+    }
+
+    setAvatarBusy(true);
+    setError(null);
+    try {
+      const body = new FormData();
+      body.append('avatar', file);
+      const data = await api.post<{ user: User }>('/auth/me/avatar', body);
+      setUser(data.user);
+      notify('Profile picture updated.');
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Could not upload your picture.');
+    } finally {
+      setAvatarBusy(false);
+    }
+  };
+
+  const handleAvatarRemove = async () => {
+    setAvatarBusy(true);
+    setError(null);
+    try {
+      const data = await api.delete<{ user: User }>('/auth/me/avatar');
+      setUser(data.user);
+      notify('Profile picture removed.');
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Could not remove your picture.');
+    } finally {
+      setAvatarBusy(false);
+    }
+  };
+
   return (
     <section className="container page-section">
       <div className="page-head">
@@ -80,7 +128,32 @@ export function ProfilePage() {
 
       <div className="profile-layout">
         <aside className="profile-card">
-          <Avatar name={user.fullName} size="lg" />
+          <div className="avatar-editor">
+            <Avatar name={user.fullName} size="lg" src={user.avatarPath} />
+            <div className="avatar-editor__actions">
+              <label className="btn btn--soft btn--sm">
+                {avatarBusy ? 'Uploading…' : user.avatarPath ? 'Change photo' : 'Add photo'}
+                <input
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp,image/gif,image/avif"
+                  onChange={handleAvatarChange}
+                  disabled={avatarBusy}
+                  hidden
+                />
+              </label>
+              {user.avatarPath ? (
+                <button
+                  type="button"
+                  className="avatar-editor__remove"
+                  onClick={handleAvatarRemove}
+                  disabled={avatarBusy}
+                >
+                  Remove
+                </button>
+              ) : null}
+            </div>
+            <span className="avatar-editor__hint">JPG, PNG, WEBP, GIF or AVIF · up to 8 MB</span>
+          </div>
           <h2>{user.fullName}</h2>
           <p>{user.email}</p>
           <span className={`role-pill role-pill--${user.role}`}>{user.role}</span>

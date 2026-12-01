@@ -12,6 +12,7 @@ export interface User {
   level: string | null;
   matricNo: string | null;
   bio: string | null;
+  avatarPath: string | null;
   createdAt: string;
 }
 
@@ -21,6 +22,7 @@ export interface NotePublisher {
   level: string | null;
   departmentName: string | null;
   role: Role;
+  avatarPath: string | null;
 }
 
 export interface NoteImage {

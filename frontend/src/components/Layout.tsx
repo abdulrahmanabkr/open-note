@@ -99,7 +99,7 @@ export function Layout() {
                     aria-expanded={accountOpen}
                     aria-haspopup="menu"
                   >
-                    <Avatar name={user.fullName} size="sm" />
+                    <Avatar name={user.fullName} size="sm" src={user.avatarPath} />
                     <span className="account__name">{user.fullName.split(' ')[0]}</span>
                     <ChevronDownIcon size={16} />
                   </button>

@@ -7,6 +7,7 @@ import { signToken } from '../lib/jwt';
 import { loginSchema, registerSchema, updateProfileSchema } from '../lib/schemas';
 import { findUserById, findUserWithPassword, mapUser } from '../lib/users';
 import { requireAuth } from '../middleware/auth';
+import { deleteUpload, uploadAvatar } from '../middleware/upload';
 
 export const authRouter = Router();
 
@@ -124,6 +125,53 @@ authRouter.patch(
         current.id,
       ],
     );
+
+    const user = await findUserById(current.id);
+    res.json({ user });
+  }),
+);
+
+/** Upload or replace the signed-in user's profile picture. */
+authRouter.post(
+  '/me/avatar',
+  requireAuth,
+  uploadAvatar,
+  asyncHandler(async (req, res) => {
+    if (!req.file) throw new ApiError(400, 'Choose an image to upload.');
+
+    const current = await findUserById(req.user!.id);
+    if (!current) {
+      deleteUpload(`/uploads/avatars/${req.user!.id}/${req.file.filename}`);
+      throw new ApiError(404, 'Account not found.');
+    }
+
+    const relativePath = `/uploads/avatars/${current.id}/${req.file.filename}`;
+
+    try {
+      await pool.execute('UPDATE users SET avatar_path = ? WHERE id = ?', [relativePath, current.id]);
+    } catch (error) {
+      deleteUpload(relativePath);
+      throw error;
+    }
+
+    // The previous picture is no longer referenced, so reclaim its disk space.
+    deleteUpload(current.avatarPath);
+
+    const user = await findUserById(current.id);
+    res.json({ user });
+  }),
+);
+
+/** Remove the profile picture and fall back to the initials avatar. */
+authRouter.delete(
+  '/me/avatar',
+  requireAuth,
+  asyncHandler(async (req, res) => {
+    const current = await findUserById(req.user!.id);
+    if (!current) throw new ApiError(404, 'Account not found.');
+
+    await pool.execute('UPDATE users SET avatar_path = NULL WHERE id = ?', [current.id]);
+    deleteUpload(current.avatarPath);
 
     const user = await findUserById(current.id);
     res.json({ user });

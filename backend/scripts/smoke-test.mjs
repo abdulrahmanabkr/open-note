@@ -96,13 +96,42 @@ const profile = await call('/auth/me', {
 });
 check('profile update', profile.status === 200 && profile.data?.user?.level === '400');
 
-const list = await call('/notes?limit=3');
+const avatarForm = new FormData();
+avatarForm.append('avatar', new Blob([png], { type: 'image/png' }), 'avatar.png');
+const avatar = await call('/auth/me/avatar', { method: 'POST', token: tester, body: avatarForm });
+const avatarPath = avatar.data?.user?.avatarPath;
+check('avatar upload stores a path', avatar.status === 200 && Boolean(avatarPath));
+
+const avatarFile = await fetch(`${BASE}${avatarPath}`);
+check(
+  'uploaded avatar is served as an image',
+  avatarFile.status === 200 && (avatarFile.headers.get('content-type') ?? '').startsWith('image/'),
+);
+
+check(
+  'avatar appears on auth/me',
+  (await call('/auth/me', { token: tester })).data?.user?.avatarPath === avatarPath,
+);
+
+const badAvatar = new FormData();
+badAvatar.append('avatar', new Blob(['not an image'], { type: 'text/plain' }), 'notes.txt');
+check(
+  'non-image avatar rejected',
+  (await call('/auth/me/avatar', { method: 'POST', token: tester, body: badAvatar })).status === 400,
+);
+
+check(
+  'avatar removal clears the path',
+  (await call('/auth/me/avatar', { method: 'DELETE', token: tester })).data?.user?.avatarPath === null,
+);
+
+const list = await call('/notes?limit=3', { token: student });
 check(
   'notes list is paginated',
   list.status === 200 && list.data?.items?.length === 3 && list.data?.meta?.total >= 8,
 );
 
-const filtered = await call('/notes?departmentId=4&level=300&q=CSC&limit=20');
+const filtered = await call('/notes?departmentId=4&level=300&q=CSC&limit=20', { token: student });
 check(
   'department + level + text filters',
   filtered.status === 200 &&
@@ -110,7 +139,7 @@ check(
     filtered.data.items.every((note) => note.departmentId === 4 && note.level === '300'),
 );
 
-const detail = await call('/notes/1');
+const detail = await call('/notes/1', { token: student });
 check(
   'note detail contains publisher, time and images',
   detail.status === 200 &&
@@ -119,7 +148,7 @@ check(
     Boolean(detail.data?.note?.createdAt),
 );
 
-check('unknown note returns 404', (await call('/notes/999999')).status === 404);
+check('unknown note returns 404', (await call('/notes/999999', { token: student })).status === 404);
 
 const created = await call('/notes', {
   method: 'POST',
@@ -136,7 +165,7 @@ const created = await call('/notes', {
 const noteId = created.data?.note?.id;
 check('create note with image', created.status === 201 && created.data?.note?.imageCount === 1);
 
-const uploaded = await call(`/notes/${noteId}`);
+const uploaded = await call(`/notes/${noteId}`, { token: tester });
 const imagePath = uploaded.data?.note?.images?.[0]?.path;
 check(
   'uploaded image is served',
@@ -163,6 +192,7 @@ check(
 
 const download = await fetch(
   `${API}/notes/${noteId}/images/${uploaded.data?.note?.images?.[0]?.id}/download`,
+  { headers: { Authorization: `Bearer ${tester}` } },
 );
 check('single page download', download.status === 200 && download.headers.get('content-type')?.includes('image'));
 
@@ -204,7 +234,7 @@ const adminLogin = await call('/auth/login', {
 check('superadmin can log in', adminLogin.status === 200 && adminLogin.data?.user?.role === 'superadmin');
 const admin = adminLogin.data?.token;
 
-const feed = await call('/announcements?limit=5');
+const feed = await call('/announcements?limit=5', { token: student });
 check('announcements feed + pinned first', feed.status === 200 && feed.data?.items?.[0]?.isPinned === true);
 
 const announcement = await call('/announcements', {
@@ -248,7 +278,7 @@ check(
 );
 
 check('owner deletes note', (await call(`/notes/${noteId}`, { method: 'DELETE', token: tester })).status === 200);
-check('deleted note is gone', (await call(`/notes/${noteId}`)).status === 404);
+check('deleted note is gone', (await call(`/notes/${noteId}`, { token: tester })).status === 404);
 await call(`/admin/users/${testerUser.id}`, { method: 'DELETE', token: admin });
 
 console.log(`\n${passed} passed, ${failed} failed`);

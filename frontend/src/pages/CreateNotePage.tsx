@@ -593,7 +593,7 @@ export function CreateNotePage() {
           <div className="publisher-preview">
             <span className="eyebrow">Publisher</span>
             <div className="publisher-preview__identity">
-              <Avatar name={user?.fullName} size="lg" />
+              <Avatar name={user?.fullName} size="lg" src={user?.avatarPath} />
               <div>
                 <strong>{user?.fullName}</strong>
                 <span>{publisherLine || 'Add your class details in your profile'}</span>

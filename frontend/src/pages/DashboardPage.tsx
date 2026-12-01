@@ -104,7 +104,7 @@ export function DashboardPage() {
 
       <div className="profile-strip">
         <div className="profile-strip__identity">
-          <Avatar name={user?.fullName} size="lg" />
+          <Avatar name={user?.fullName} size="lg" src={user?.avatarPath} />
           <div>
             <h2>{user?.fullName}</h2>
             <p>

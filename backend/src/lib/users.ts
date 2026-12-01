@@ -14,6 +14,7 @@ export interface PublicUser {
   level: string | null;
   matricNo: string | null;
   bio: string | null;
+  avatarPath: string | null;
   createdAt: Date;
 }
 
@@ -29,6 +30,7 @@ export interface UserRow extends RowDataPacket {
   level: string | null;
   matric_no: string | null;
   bio: string | null;
+  avatar_path: string | null;
   created_at: Date;
 }
 
@@ -36,7 +38,7 @@ export const USER_SELECT = `
   SELECT u.id, u.full_name, u.email, u.role,
          u.school_id, s.name AS school_name,
          u.department_id, d.name AS department_name,
-         u.level, u.matric_no, u.bio, u.created_at
+         u.level, u.matric_no, u.bio, u.avatar_path, u.created_at
   FROM users u
   LEFT JOIN schools s ON s.id = u.school_id
   LEFT JOIN departments d ON d.id = u.department_id
@@ -55,6 +57,7 @@ export function mapUser(row: UserRow): PublicUser {
     level: row.level,
     matricNo: row.matric_no,
     bio: row.bio,
+    avatarPath: row.avatar_path,
     createdAt: row.created_at,
   };
 }
@@ -71,7 +74,7 @@ export async function findUserWithPassword(email: string) {
     `SELECT u.id, u.full_name, u.email, u.password_hash, u.role,
             u.school_id, s.name AS school_name,
             u.department_id, d.name AS department_name,
-            u.level, u.matric_no, u.bio, u.created_at
+            u.level, u.matric_no, u.bio, u.avatar_path, u.created_at
      FROM users u
      LEFT JOIN schools s ON s.id = u.school_id
      LEFT JOIN departments d ON d.id = u.department_id

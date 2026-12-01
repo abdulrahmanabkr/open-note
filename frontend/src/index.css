@@ -892,6 +892,20 @@ ul {
   background: #8a7350;
 }
 
+.avatar--photo {
+  padding: 0;
+  overflow: hidden;
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+
+.avatar--photo img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
 /* ---------- footer ---------- */
 
 .site-footer {
@@ -3277,6 +3291,46 @@ ul {
 
 .profile-card .avatar {
   margin: 0 auto 12px;
+}
+
+.avatar-editor {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+.avatar-editor .avatar {
+  margin: 0;
+}
+
+.avatar-editor__actions {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.avatar-editor__hint {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.avatar-editor__remove {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: 12px;
+  color: var(--muted);
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.avatar-editor__remove:hover {
+  color: var(--danger);
 }
 
 .profile-card h2 {

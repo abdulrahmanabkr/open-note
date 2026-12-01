@@ -108,6 +108,57 @@ const upload = multer({
 
 export const uploadNoteImages = upload.array('images', config.maxImagesPerNote);
 
+/** Formats a browser can render directly as a profile picture. */
+const AVATAR_MIME = new Set([
+  'image/jpeg',
+  'image/png',
+  'image/webp',
+  'image/gif',
+  'image/avif',
+]);
+
+function avatarDestinationFor(userId: number): string {
+  const dir = path.join(config.uploadsDir, 'avatars', String(userId));
+  fs.mkdirSync(dir, { recursive: true });
+  return dir;
+}
+
+const avatarStorage = multer.diskStorage({
+  destination: (req, _file, cb) => {
+    const userId = req.user?.id;
+    if (!userId) {
+      cb(new ApiError(401, 'Please sign in to upload a profile picture.'), '');
+      return;
+    }
+    try {
+      cb(null, avatarDestinationFor(userId));
+    } catch (error) {
+      cb(error as Error, '');
+    }
+  },
+  filename: (_req, file, cb) => {
+    const mime = resolveMime(file);
+    const extension = (mime && EXTENSION_BY_MIME.get(mime)) || extensionOf(file.originalname) || '.img';
+    cb(null, `${Date.now()}-${crypto.randomUUID()}${extension}`);
+  },
+});
+
+export const uploadAvatar = multer({
+  storage: avatarStorage,
+  limits: {
+    fileSize: config.maxImageBytes,
+    files: 1,
+  },
+  fileFilter: (_req, file, cb) => {
+    const mime = resolveMime(file);
+    if (!mime || !AVATAR_MIME.has(mime)) {
+      cb(new ApiError(400, 'Profile pictures must be a JPG, PNG, WEBP, GIF or AVIF image.'));
+      return;
+    }
+    cb(null, true);
+  },
+}).single('avatar');
+
 type Mupdf = typeof import('mupdf');
 // `mupdf` is an ESM-only module with top-level await, so it cannot be `require`d
 // from this CommonJS build. This keeps the native dynamic import intact.
