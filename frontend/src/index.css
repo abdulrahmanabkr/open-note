@@ -69,6 +69,20 @@ svg {
   max-width: 100%;
 }
 
+/* Keeps a control focusable/clickable for the browser while invisible.
+   Do not use `display: none` for file inputs: iOS Safari will not open the picker. */
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
 a {
   color: inherit;
   text-decoration: none;
@@ -3519,21 +3533,18 @@ ul {
   }
 
   .profile-card {
-    display: grid;
-    grid-template-columns: auto 1fr;
-    text-align: left;
-    column-gap: 16px;
-    align-items: center;
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    text-align: center;
   }
 
-  .profile-card .avatar {
-    grid-row: span 3;
-    margin: 0;
+  .profile-card .avatar-editor {
+    margin-bottom: 6px;
   }
 
-  .profile-card dl,
-  .profile-card .btn {
-    grid-column: 1 / -1;
+  .profile-card dl {
+    width: 100%;
   }
 }
 

@@ -1,4 +1,4 @@
-import { useEffect, useState, type ChangeEvent, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { ApiError, api } from '../api/client';
 import type { Taxonomy, User } from '../api/types';
@@ -26,6 +26,7 @@ export function ProfilePage() {
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [avatarBusy, setAvatarBusy] = useState(false);
+  const avatarInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     api.get<Taxonomy>('/taxonomy').then(setTaxonomy).catch(() => undefined);
@@ -131,16 +132,23 @@ export function ProfilePage() {
           <div className="avatar-editor">
             <Avatar name={user.fullName} size="lg" src={user.avatarPath} />
             <div className="avatar-editor__actions">
-              <label className="btn btn--soft btn--sm">
+              <button
+                type="button"
+                className="btn btn--soft btn--sm"
+                onClick={() => avatarInputRef.current?.click()}
+                disabled={avatarBusy}
+              >
                 {avatarBusy ? 'Uploading…' : user.avatarPath ? 'Change photo' : 'Add photo'}
-                <input
-                  type="file"
-                  accept="image/jpeg,image/png,image/webp,image/gif,image/avif"
-                  onChange={handleAvatarChange}
-                  disabled={avatarBusy}
-                  hidden
-                />
-              </label>
+              </button>
+              <input
+                ref={avatarInputRef}
+                type="file"
+                accept="image/jpeg,image/png,image/webp,image/gif,image/avif"
+                onChange={handleAvatarChange}
+                disabled={avatarBusy}
+                className="visually-hidden"
+                tabIndex={-1}
+              />
               {user.avatarPath ? (
                 <button
                   type="button"
