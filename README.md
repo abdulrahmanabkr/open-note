@@ -957,11 +957,12 @@ The smoke test registers a temporary account, asserts that login is blocked with
 | App directory | `/home/ec2-user/open-note` |
 | Uploads | `/home/ec2-user/open-note/backend/uploads` |
 | Database | MariaDB 10.11.19, database `opennote`, user `opennote` |
+| Email delivery | Resend, sender `OpenNote <onboarding@resend.dev>` (sandbox; only the Resend account owner can receive until a domain is verified) |
 | Process manager | pm2 7.1.2, unit `pm2-ec2-user.service` |
 | Certificate | Let's Encrypt, expires 2027-02-20, auto-renew enabled |
 | Runtime versions | Node 20.20.2, nginx 1.30.7, certbot 2.6.0 |
 
-Secrets (JWT key, DB password) live only in `/home/ec2-user/open-note/backend/.env` on the instance.
+Secrets (JWT key, DB password, Resend API key) live only in `/home/ec2-user/open-note/backend/.env` on the instance.
 
 ---
 
