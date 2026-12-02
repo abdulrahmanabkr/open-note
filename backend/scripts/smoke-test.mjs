@@ -54,6 +54,7 @@ const login = await call('/auth/login', {
 });
 check('seed student can log in', login.status === 200 && Boolean(login.data?.token));
 const student = login.data?.token;
+let crossStudent = student;
 
 const wrong = await call('/auth/login', {
   method: 'POST',
@@ -118,6 +119,14 @@ if (devVerifyUrl) {
     tester = verified.data?.token ?? student;
     testerEmail = email;
   }
+} else {
+  // Production never exposes the emailed link, so `tester` stays the seeded
+  // student. Use a second seeded student for the cross-publisher check.
+  const other = await call('/auth/login', {
+    method: 'POST',
+    body: { email: 'david@opennote.app', password: 'Student1234!' },
+  });
+  if (other.status === 200) crossStudent = other.data.token;
 }
 
 check(
@@ -224,7 +233,7 @@ check(
 
 check(
   'student cannot edit another publisher’s note',
-  (await call(`/notes/${noteId}`, { method: 'PATCH', token: student, body: { title: 'Hijacked' } })).status === 403,
+  (await call(`/notes/${noteId}`, { method: 'PATCH', token: crossStudent, body: { title: 'Hijacked' } })).status === 403,
 );
 
 const edit = new FormData();
