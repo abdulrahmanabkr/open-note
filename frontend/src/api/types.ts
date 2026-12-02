@@ -13,6 +13,7 @@ export interface User {
   matricNo: string | null;
   bio: string | null;
   avatarPath: string | null;
+  emailVerified: boolean;
   createdAt: string;
 }
 

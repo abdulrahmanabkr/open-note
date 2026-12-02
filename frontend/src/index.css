@@ -585,6 +585,20 @@ ul {
   color: #8d3a31;
 }
 
+.notice--warning {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  border-color: #f0d9a8;
+  background: #fdf6e3;
+  color: #7a5a12;
+}
+
+.notice--warning p {
+  margin: 0;
+  color: #7a5a12;
+}
+
 .page-loader {
   display: flex;
   align-items: center;
@@ -2046,6 +2060,66 @@ ul {
 
 .auth__form .form {
   margin-top: 18px;
+}
+
+.verify-card {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.verify-card__icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  background: var(--brand-soft);
+  color: var(--brand);
+}
+
+.verify-card h2 {
+  margin: 0;
+}
+
+.verify-card .muted {
+  margin: 0;
+}
+
+.verify-card .notice {
+  margin: 0;
+}
+
+.verify-page {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  margin-top: 56px;
+}
+
+.verify-page h1 {
+  font-size: 28px;
+}
+
+.verify-page__icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 54px;
+  height: 54px;
+  border-radius: 50%;
+  background: var(--brand-soft);
+  color: var(--brand);
+}
+
+.verify-page__actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+  margin-top: 8px;
 }
 
 .auth__switch {

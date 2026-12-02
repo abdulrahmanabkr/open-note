@@ -22,6 +22,14 @@ export const loginSchema = z.object({
   password: z.string().min(1, 'Enter your password.'),
 });
 
+export const verifyEmailSchema = z.object({
+  token: z.string().trim().min(20, 'This verification link is incomplete.').max(200),
+});
+
+export const resendVerificationSchema = z.object({
+  email: z.string().trim().toLowerCase().email('Enter a valid email address.'),
+});
+
 export const updateProfileSchema = z.object({
   fullName: z.string().trim().min(2).max(120).optional(),
   schoolId: z.preprocess(

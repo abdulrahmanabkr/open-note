@@ -75,10 +75,50 @@ const registered = await call('/auth/register', {
   },
 });
 check(
-  'registration returns profile + token',
-  registered.status === 201 && registered.data?.user?.departmentName === 'Computer Science',
+  'registration creates an unverified account',
+  registered.status === 201 &&
+    registered.data?.user?.departmentName === 'Computer Science' &&
+    registered.data?.user?.emailVerified === false &&
+    !registered.data?.token,
 );
-const tester = registered.data?.token;
+check(
+  'registration reports whether the email was sent',
+  typeof registered.data?.verificationSent === 'boolean',
+);
+
+const blocked = await call('/auth/login', {
+  method: 'POST',
+  body: { email, password: 'Testing1234!' },
+});
+check('unverified login is blocked', blocked.status === 403);
+
+const resend = await call('/auth/resend-verification', { method: 'POST', body: { email } });
+check('verification email can be resent', resend.status === 200);
+
+// In development the API returns the link so the test can complete the flow.
+// In production the link only exists in the email, so the seeded student is
+// used for the authenticated checks below.
+const devVerifyUrl = resend.data?.devVerifyUrl ?? registered.data?.devVerifyUrl;
+let tester = student;
+let testerEmail = 'zara@opennote.app';
+let verifiedTempUser = false;
+
+if (devVerifyUrl) {
+  const verifyToken = new URL(devVerifyUrl).searchParams.get('token');
+  const verified = await call('/auth/verify-email', { method: 'POST', body: { token: verifyToken } });
+  verifiedTempUser = verified.status === 200;
+  check(
+    'verification link activates the account and signs in',
+    verified.status === 200 &&
+      verified.data?.user?.emailVerified === true &&
+      verified.data?.user?.email === email &&
+      Boolean(verified.data?.token),
+  );
+  if (verifiedTempUser) {
+    tester = verified.data?.token ?? student;
+    testerEmail = email;
+  }
+}
 
 check(
   'duplicate email rejected',
@@ -87,14 +127,20 @@ check(
 );
 
 const me = await call('/auth/me', { token: tester });
-check('auth/me works', me.status === 200 && me.data?.user?.email === email);
+check('auth/me works', me.status === 200 && me.data?.user?.email === testerEmail);
 
+const currentProfile = me.data?.user;
 const profile = await call('/auth/me', {
   method: 'PATCH',
   token: tester,
-  body: { fullName: 'Smoke Tester Updated', level: '400', bio: 'Testing.' },
+  body: verifiedTempUser
+    ? { fullName: 'Smoke Tester Updated', level: '400', bio: 'Testing.' }
+    : { fullName: currentProfile?.fullName, level: currentProfile?.level, bio: currentProfile?.bio },
 });
-check('profile update', profile.status === 200 && profile.data?.user?.level === '400');
+check(
+  'profile update',
+  profile.status === 200 && (verifiedTempUser ? profile.data?.user?.level === '400' : Boolean(profile.data?.user)),
+);
 
 const avatarForm = new FormData();
 avatarForm.append('avatar', new Blob([png], { type: 'image/png' }), 'avatar.png');

@@ -18,7 +18,7 @@ const SHOW_DEMO_ACCOUNTS =
   import.meta.env.DEV || import.meta.env.VITE_SHOW_DEMO_ACCOUNTS === 'true';
 
 export function LoginPage() {
-  const { login, user } = useAuth();
+  const { login, resendVerification, user } = useAuth();
   const { notify } = useToast();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
@@ -28,6 +28,8 @@ export function LoginPage() {
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [needsVerification, setNeedsVerification] = useState(false);
+  const [resendState, setResendState] = useState<'idle' | 'sending' | 'sent'>('idle');
 
   if (user) {
     return <Navigate to={next} replace />;
@@ -37,14 +39,36 @@ export function LoginPage() {
     event.preventDefault();
     setSubmitting(true);
     setError(null);
+    setNeedsVerification(false);
+    setResendState('idle');
     try {
       await login(email, password);
       notify('Welcome back to OpenNote.');
       navigate(next, { replace: true });
     } catch (err) {
+      if (err instanceof ApiError && err.status === 403) {
+        setNeedsVerification(true);
+      }
       setError(err instanceof ApiError ? err.message : 'Could not sign you in. Please try again.');
     } finally {
       setSubmitting(false);
+    }
+  };
+
+  const handleResend = async () => {
+    setResendState('sending');
+    try {
+      const result = await resendVerification(email.trim());
+      if (result.sent) {
+        setResendState('sent');
+        notify('Verification email sent.');
+      } else {
+        setResendState('idle');
+        notify('We could not send the email right now. Please try again in a minute.');
+      }
+    } catch {
+      setResendState('idle');
+      notify('Could not resend the email. Please try again shortly.');
     }
   };
 
@@ -101,7 +125,26 @@ export function LoginPage() {
           <h2>Log in to OpenNote</h2>
           <p className="muted">Use the email you registered with.</p>
 
-          {error ? (
+          {needsVerification ? (
+            <div className="notice notice--warning" role="alert">
+              <p>
+                <strong>Verify your email first.</strong> We sent a link to <strong>{email}</strong>. Check your inbox
+                and spam folder.
+              </p>
+              <button
+                type="button"
+                className="btn btn--soft btn--sm"
+                onClick={handleResend}
+                disabled={resendState === 'sending'}
+              >
+                {resendState === 'sending'
+                  ? 'Sending…'
+                  : resendState === 'sent'
+                    ? 'Email sent ✓'
+                    : 'Resend verification email'}
+              </button>
+            </div>
+          ) : error ? (
             <div className="notice notice--error" role="alert">
               {error}
             </div>

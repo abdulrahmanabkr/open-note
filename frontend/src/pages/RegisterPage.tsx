@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, Navigate, useSearchParams } from 'react-router-dom';
 import { ApiError, api } from '../api/client';
 import type { Taxonomy } from '../api/types';
 import { CheckIcon, SearchIcon, UploadIcon, UsersIcon } from '../components/Icons';
@@ -12,9 +12,8 @@ interface FieldErrors {
 }
 
 export function RegisterPage() {
-  const { register, user } = useAuth();
+  const { register, resendVerification, user } = useAuth();
   const { notify } = useToast();
-  const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const next = safeNextPath(searchParams.get('next'));
 
@@ -32,6 +31,13 @@ export function RegisterPage() {
   const [errors, setErrors] = useState<FieldErrors>({});
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [pending, setPending] = useState<{
+    email: string;
+    sent: boolean;
+    devVerifyUrl?: string;
+  } | null>(null);
+  const [resending, setResending] = useState(false);
+  const [resendNote, setResendNote] = useState<string | null>(null);
 
   useEffect(() => {
     api.get<Taxonomy>('/taxonomy').then(setTaxonomy).catch(() => undefined);
@@ -68,7 +74,7 @@ export function RegisterPage() {
     setSubmitting(true);
     setError(null);
     try {
-      await register({
+      const result = await register({
         fullName: form.fullName.trim(),
         email: form.email.trim(),
         password: form.password,
@@ -77,8 +83,12 @@ export function RegisterPage() {
         level: form.level,
         matricNo: form.matricNo.trim() || null,
       });
-      notify('Your OpenNote account is ready. Welcome!');
-      navigate(next, { replace: true });
+      setPending({
+        email: form.email.trim(),
+        sent: result.verificationSent,
+        devVerifyUrl: result.devVerifyUrl,
+      });
+      setResendNote(null);
     } catch (err) {
       if (err instanceof ApiError) {
         setError(err.message);
@@ -88,6 +98,28 @@ export function RegisterPage() {
       }
     } finally {
       setSubmitting(false);
+    }
+  };
+
+  const handleResend = async () => {
+    if (!pending) return;
+    setResending(true);
+    setResendNote(null);
+    try {
+      const result = await resendVerification(pending.email);
+      setPending((current) =>
+        current ? { ...current, sent: result.sent, devVerifyUrl: result.devVerifyUrl ?? current.devVerifyUrl } : current,
+      );
+      if (result.sent) {
+        setResendNote('Verification email sent. Check your inbox and spam folder.');
+        notify('Verification email sent.');
+      } else {
+        setResendNote('We could not send the email right now. Please try again in a minute.');
+      }
+    } catch (err) {
+      setResendNote(err instanceof ApiError ? err.message : 'Could not resend the verification email.');
+    } finally {
+      setResending(false);
     }
   };
 
@@ -137,6 +169,45 @@ export function RegisterPage() {
 
       <section className="auth__panel">
         <div className="auth__form auth__form--wide">
+          {pending ? (
+            <div className="verify-card">
+              <span className="verify-card__icon">
+                <CheckIcon size={22} />
+              </span>
+              <span className="eyebrow">Almost there</span>
+              <h2>Check your email</h2>
+              <p className="muted">
+                We sent a verification link to <strong>{pending.email}</strong>. Open it to activate your account,
+                then log in.
+              </p>
+              {pending.sent || pending.devVerifyUrl ? null : (
+                <div className="notice notice--error" role="alert">
+                  The email could not be sent automatically. Use the button below to try again.
+                </div>
+              )}
+              {pending.devVerifyUrl ? (
+                <p className="muted">
+                  Development only:{' '}
+                  <a className="text-link" href={pending.devVerifyUrl}>
+                    verify this account now →
+                  </a>
+                </p>
+              ) : null}
+              {resendNote ? (
+                <p className="muted" role="status">
+                  {resendNote}
+                </p>
+              ) : null}
+              <button type="button" className="btn btn--soft btn--block" onClick={handleResend} disabled={resending}>
+                {resending ? 'Sending…' : 'Resend verification email'}
+              </button>
+              <p className="auth__switch">
+                Already verified?{' '}
+                <Link to={`/login${next !== '/dashboard' ? `?next=${encodeURIComponent(next)}` : ''}`}>Log in</Link>
+              </p>
+            </div>
+          ) : (
+            <>
           <span className="eyebrow">Create your account</span>
           <h2>Join OpenNote</h2>
           <p className="muted">Takes less than a minute. Your details appear on notes you publish.</p>
@@ -263,6 +334,8 @@ export function RegisterPage() {
           <p className="auth__switch">
             Already have an account? <Link to="/login">Log in</Link>
           </p>
+            </>
+          )}
         </div>
       </section>
     </div>

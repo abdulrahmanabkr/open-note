@@ -1,10 +1,19 @@
 import bcrypt from 'bcryptjs';
 import { Router } from 'express';
 import type { ResultSetHeader, RowDataPacket } from 'mysql2';
+import { config } from '../config';
 import { pool } from '../db/pool';
+import { hashVerificationToken, issueVerificationToken, verificationUrl } from '../lib/email-verification';
 import { ApiError, asyncHandler } from '../lib/http';
 import { signToken } from '../lib/jwt';
-import { loginSchema, registerSchema, updateProfileSchema } from '../lib/schemas';
+import { sendVerificationEmail } from '../lib/mail';
+import {
+  loginSchema,
+  registerSchema,
+  resendVerificationSchema,
+  updateProfileSchema,
+  verifyEmailSchema,
+} from '../lib/schemas';
 import { findUserById, findUserWithPassword, mapUser } from '../lib/users';
 import { requireAuth } from '../middleware/auth';
 import { deleteUpload, uploadAvatar } from '../middleware/upload';
@@ -63,7 +72,22 @@ authRouter.post(
     const user = await findUserById(result.insertId);
     if (!user) throw new ApiError(500, 'Could not create your account. Please try again.');
 
-    res.status(201).json({ token: signToken(user.id, user.role), user });
+    const rawToken = await issueVerificationToken(user.id);
+    const verifyUrl = verificationUrl(rawToken);
+    const delivery = await sendVerificationEmail({ to: user.email, name: user.fullName, url: verifyUrl });
+
+    if (config.env !== 'production') {
+      // eslint-disable-next-line no-console
+      console.log(`[auth] verification link for ${user.email}: ${verifyUrl}`);
+    }
+
+    res.status(201).json({
+      user,
+      verificationSent: delivery.ok,
+      // Outside production the link is returned so development does not depend
+      // on a live email provider.
+      ...(config.env !== 'production' ? { devVerifyUrl: verifyUrl } : {}),
+    });
   }),
 );
 
@@ -81,8 +105,88 @@ authRouter.post(
       throw new ApiError(401, 'Email or password is incorrect.');
     }
 
+    if (!row.email_verified) {
+      throw new ApiError(
+        403,
+        'Please verify your email address before signing in. Check your inbox for the link we sent when you registered.',
+      );
+    }
+
     const user = mapUser(row);
     res.json({ token: signToken(user.id, user.role), user });
+  }),
+);
+
+/** Confirms an email address and signs the user in. */
+authRouter.post(
+  '/verify-email',
+  asyncHandler(async (req, res) => {
+    const input = verifyEmailSchema.parse(req.body);
+    const tokenHash = hashVerificationToken(input.token);
+
+    const [rows] = await pool.execute<Array<RowDataPacket & { id: number }>>(
+      `SELECT id FROM users
+        WHERE email_verification_token = ?
+          AND email_verification_expires IS NOT NULL
+          AND email_verification_expires > ?
+        LIMIT 1`,
+      [tokenHash, Math.floor(Date.now() / 1000)],
+    );
+
+    const row = rows[0];
+    if (!row) {
+      throw new ApiError(400, 'This verification link is invalid or has expired. Request a new one and try again.');
+    }
+
+    await pool.execute(
+      `UPDATE users
+          SET email_verified = 1,
+              email_verification_token = NULL,
+              email_verification_expires = NULL,
+              email_verification_sent_at = NULL
+        WHERE id = ?`,
+      [row.id],
+    );
+
+    const user = await findUserById(row.id);
+    if (!user) throw new ApiError(404, 'Account not found.');
+
+    res.json({ token: signToken(user.id, user.role), user });
+  }),
+);
+
+/** Sends a fresh verification link. The response never reveals whether the account exists. */
+authRouter.post(
+  '/resend-verification',
+  asyncHandler(async (req, res) => {
+    const input = resendVerificationSchema.parse(req.body);
+    const row = await findUserWithPassword(input.email);
+
+    if (!row || row.email_verified) {
+      res.json({ sent: true });
+      return;
+    }
+
+    const now = Math.floor(Date.now() / 1000);
+    const sentAt = Number(row.email_verification_sent_at ?? 0);
+    if (now - sentAt < config.emailVerification.resendCooldownSeconds) {
+      res.json({ sent: true });
+      return;
+    }
+
+    const rawToken = await issueVerificationToken(row.id);
+    const verifyUrl = verificationUrl(rawToken);
+    const delivery = await sendVerificationEmail({ to: row.email, name: row.full_name, url: verifyUrl });
+
+    if (config.env !== 'production') {
+      // eslint-disable-next-line no-console
+      console.log(`[auth] verification link for ${row.email}: ${verifyUrl}`);
+    }
+
+    res.json({
+      sent: delivery.ok,
+      ...(config.env !== 'production' ? { devVerifyUrl: verifyUrl } : {}),
+    });
   }),
 );
 

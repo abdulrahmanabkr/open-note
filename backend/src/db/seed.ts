@@ -438,8 +438,8 @@ async function ensureUser(input: {
 }): Promise<number> {
   const hash = await bcrypt.hash(input.password, 10);
   await pool.execute(
-    `INSERT INTO users (full_name, email, password_hash, role, school_id, department_id, level, matric_no, bio)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `INSERT INTO users (full_name, email, password_hash, role, school_id, department_id, level, matric_no, bio, email_verified)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1)
      ON DUPLICATE KEY UPDATE id = LAST_INSERT_ID(id)`,
     [
       input.fullName,

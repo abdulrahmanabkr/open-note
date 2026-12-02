@@ -38,7 +38,7 @@ Built with **React + TypeScript** (frontend), **Node.js + Express** (backend) an
 ## What is included
 
 ### For students
-- **Email + password accounts** with hashed passwords and JWT sessions.
+- **Email + password accounts** with hashed passwords and JWT sessions. New accounts must confirm their email address through a Resend-powered verification link before they can sign in.
 - **Post a note** with 1–5000 pages from JPG, PNG, WEBP, GIF, AVIF, TIFF, BMP or PDF files (images up to 8 MB, PDFs up to 50 MB), described by title, subject, course code, department, level, session and note type. PDFs and multi-page TIFFs are split into one page image per page.
 - **Publisher attribution** on every note: full name, class/level, department and the exact publish time.
 - **Browse and filter** by school/faculty, department, level and note type, plus free-text search across titles, subjects, course codes and descriptions. Sort by newest, oldest, most viewed or most downloaded.
@@ -126,7 +126,7 @@ npm run install:all
 cp backend/.env.example backend/.env
 ```
 
-The defaults match `docker-compose.yml`. **Change `JWT_SECRET` before deploying.**
+The defaults match `docker-compose.yml`. **Change `JWT_SECRET` before deploying.** `RESEND_API_KEY` can stay empty locally: the API prints the verification link and returns `devVerifyUrl` so you can finish registration without email delivery.
 
 The frontend reads `VITE_API_URL` (defaults to `http://localhost:4000/api`). To override:
 
@@ -231,7 +231,7 @@ Set `DB_PORT=3307` in `backend/.env` to use it.
 
 The login screen has buttons that fill the student and admin demo credentials for you. Those buttons only appear in local development (`npm run dev`) — production builds hide them. Set `VITE_SHOW_DEMO_ACCOUNTS=true` if you ever need them in a deployed build.
 
-> The seeded accounts themselves are inserted by `npm run db:seed`. They still exist in the database until you delete them; hiding the buttons does not disable the logins.
+> The seeded accounts themselves are inserted by `npm run db:seed`. They still exist in the database until you delete them; hiding the buttons does not disable the logins. Seeded accounts are inserted with `email_verified = 1`, so they skip the verification step.
 
 ---
 
@@ -244,7 +244,12 @@ The login screen has buttons that fill the student and admin demo credentials fo
 | `NODE_ENV` | production | `development` | `production` enables strict secret checks and cache headers |
 | `PORT` | no | `4000` | API port |
 | `CLIENT_ORIGIN` | yes | `http://localhost:5173` | Allowed browser origins, comma-separated, no trailing slash |
+| `APP_URL` | yes | `http://localhost:5173` | Public web-app URL used in verification links (no trailing slash) |
 | `JWT_SECRET` | **yes** | dev fallback | Signing key for sessions; **required** when `NODE_ENV=production` |
+| `RESEND_API_KEY` | production | — | Resend API key used to send verification emails |
+| `MAIL_FROM` | production | `OpenNote <onboarding@resend.dev>` | Sender shown in verification emails; must be a verified Resend domain |
+| `VERIFY_TOKEN_TTL_HOURS` | no | `24` | Lifetime of an email verification link |
+| `VERIFY_RESEND_COOLDOWN_SECONDS` | no | `60` | Minimum wait between verification resends for one account |
 | `DB_HOST` | yes | `127.0.0.1` | Database host |
 | `DB_PORT` | yes | `3306` | Database port (`3307` on the dev machine) |
 | `DB_USER` | yes | `opennote` | Database user |
@@ -352,6 +357,18 @@ The API exposes `avatarPath` on `user` and on every note's `publisher`; the fron
 
 All filters combine with AND and are mirrored in the URL on the frontend.
 
+### Registration and email verification
+1. `POST /api/auth/register` creates the account with `email_verified = 0` and returns the profile plus `verificationSent` — **no JWT**.
+2. The API generates a 32-byte random token, stores only its SHA-256 hash with a 24-hour expiry (Unix seconds), and emails `APP_URL/verify-email?token=…` through Resend.
+3. `POST /api/auth/login` returns **403** until the address is confirmed.
+4. The `/verify-email` page posts the token to `POST /api/auth/verify-email`, which marks the account verified and returns a JWT, signing the user in.
+5. `POST /api/auth/resend-verification` issues a fresh link (60-second cooldown, and the same response whether or not the account exists).
+6. Links are single-use: verifying or reissuing clears the previous token.
+
+In development (`NODE_ENV` not `production`) the API also returns `devVerifyUrl` and logs the link, so the flow can be tested without a Resend key. Production never exposes it.
+
+> Accounts that existed before this feature was added are marked verified by the migration, so existing users are not locked out.
+
 ### Session handling
 - `POST /api/auth/login` returns `{ token, user }`.
 - The token is kept in `localStorage` (`opennote.token`) and restored on load.
@@ -367,13 +384,15 @@ Base URL (production): `https://opennote-abdul.duckdns.org/api`
 Local: `http://localhost:4000/api`
 Authenticated requests use `Authorization: Bearer <jwt>`.
 
-Everything except `POST /auth/register`, `POST /auth/login` and `/taxonomy` requires a signed-in user. The web app mirrors this: only `/login` and `/register` are reachable without a session; every other page redirects to the login screen.
+Everything except `POST /auth/register`, `POST /auth/login`, `POST /auth/verify-email`, `POST /auth/resend-verification` and `/taxonomy` requires a signed-in user. The web app mirrors this: only `/login`, `/register` and `/verify-email` are reachable without a session; every other page redirects to the login screen.
 
 ### Auth
 | Method | Path | Access | Purpose |
 | --- | --- | --- | --- |
-| POST | `/auth/register` | public | Create a student account |
-| POST | `/auth/login` | public | Email/password login |
+| POST | `/auth/register` | public | Create a student account and send a verification email (returns no JWT) |
+| POST | `/auth/login` | public | Email/password login; **403** until the email is verified |
+| POST | `/auth/verify-email` | public | Confirm an email token and return a JWT |
+| POST | `/auth/resend-verification` | public | Send a fresh verification link |
 | GET | `/auth/me` | auth | Current profile |
 | PATCH | `/auth/me` | auth | Update profile/class details |
 | POST | `/auth/me/avatar` | auth | Upload or replace the profile picture (multipart, field `avatar`) |
@@ -420,7 +439,7 @@ Uploads are served from `GET /uploads/...`.
 ## Database model
 
 - `schools` → `departments` → `courses`
-- `users` (role, school, department, level, matric number, bio, avatar path)
+- `users` (role, school, department, level, matric number, bio, avatar path, email-verification state)
 - `notes` (publisher, department/school/course, level, session, type, views, downloads, timestamps)
 - `note_images` (one row per page, ordered)
 - `announcements` (category, pinned flag, author)
@@ -466,6 +485,8 @@ API_URL=http://localhost:4000 npm run smoke
 ```
 
 It creates a temporary student, note and announcement, verifies permissions, uploads, downloads, bookmarks and admin routes, then deletes everything it created. Because `/api/notes` and `/api/announcements` require auth, the test sends the seeded student's token on those reads.
+
+It also covers email verification: registration returns no JWT, unverified login is rejected with **403**, resending works, and a development `devVerifyUrl` activates the account. In production the verification link is only in the email, so those later authenticated checks fall back to the seeded student.
 
 ---
 
@@ -697,8 +718,12 @@ Create `backend/.env` (`chmod 600`):
 NODE_ENV=production
 PORT=4000
 CLIENT_ORIGIN=https://main.d31yx1pzrkrp7o.amplifyapp.com
+APP_URL=https://main.d31yx1pzrkrp7o.amplifyapp.com
 
 JWT_SECRET=<openssl rand -hex 32>
+
+RESEND_API_KEY=<re_...>
+MAIL_FROM=OpenNote <no-reply@yourdomain.com>
 
 DB_HOST=127.0.0.1
 DB_PORT=3306
@@ -715,7 +740,29 @@ npm run db:init             # schema + seed (run once)
 
 `CLIENT_ORIGIN` must match the Amplify URL exactly, with no trailing slash. Multiple origins are comma-separated. Changes require `pm2 restart opennote-api --update-env`.
 
-#### 2.7 Run the API with pm2
+#### 2.7 Set up Resend for verification emails
+
+Registration creates an unverified account and emails a confirmation link. The API sends that mail through [Resend](https://resend.com); without a key, production registration still succeeds but the user never receives a link and cannot sign in.
+
+1. Create a free Resend account and add your sending domain under **Domains → Add Domain**.
+2. Add the DNS records Resend shows (SPF, DKIM and, for the root domain, DMARC) at your DNS provider. Wait until the domain status is **Verified**.
+3. Create an API key under **API Keys** with **Sending access**, then set in `backend/.env`:
+   ```env
+   APP_URL=https://main.d31yx1pzrkrp7o.amplifyapp.com
+   RESEND_API_KEY=re_xxxxxxxxxxxxxxxx
+   MAIL_FROM=OpenNote <no-reply@yourdomain.com>
+   ```
+   `MAIL_FROM` must use the verified domain. `APP_URL` is the public frontend URL, so links open the Amplify site rather than localhost.
+4. Restart and confirm the key is loaded:
+   ```bash
+   pm2 restart opennote-api --update-env
+   pm2 logs opennote-api --lines 30 --nostream
+   ```
+5. Register a throwaway account on the live site, confirm the email arrives, open the link, and sign in.
+
+**Testing without a verified domain:** Resend's shared `onboarding@resend.dev` sender only delivers to the email address that owns the Resend account. It is fine for a one-off test, but real students need a verified domain. In development (`NODE_ENV` not `production`) the API returns `devVerifyUrl` and logs the link, so no key is needed locally.
+
+#### 2.8 Run the API with pm2
 
 ```bash
 sudo npm install -g pm2
@@ -733,7 +780,7 @@ pm2 logs opennote-api
 curl http://127.0.0.1:4000/api/health
 ```
 
-#### 2.8 nginx reverse proxy
+#### 2.9 nginx reverse proxy
 
 `/etc/nginx/conf.d/opennote-api.conf`:
 
@@ -875,6 +922,24 @@ cd ~/open-note/backend && API_URL=http://127.0.0.1:4000 npm run smoke
 
 Browser: sign in, open a note (images load), create a note with an image.
 
+Email verification (production, after Resend is configured):
+
+```bash
+# Register a throwaway account
+curl -s -X POST https://opennote-abdul.duckdns.org/api/auth/register \
+  -H 'Content-Type: application/json' \
+  -d '{"fullName":"Verify Test","email":"you@example.com","password":"Testing1234!","schoolId":2,"departmentId":4,"level":"300"}'
+
+# Login must be blocked with 403 until the link is opened
+curl -s -o /dev/null -w '%{http_code}\n' -X POST https://opennote-abdul.duckdns.org/api/auth/login \
+  -H 'Content-Type: application/json' \
+  -d '{"email":"you@example.com","password":"Testing1234!"}'
+```
+
+Then open the emailed link, confirm it lands on the Amplify `/verify-email` page, and check that login now returns a token. Use a mailbox you can actually read — Resend's shared sandbox sender only delivers to the Resend account owner.
+
+The smoke test registers a temporary account, asserts that login is blocked with 403, and resends the verification link. In development it follows `devVerifyUrl` to complete verification; in production the link only exists in the email, so the authenticated checks continue with the seeded student.
+
 ---
 
 ### Current production inventory
@@ -941,12 +1006,13 @@ git pull
 cd backend
 npm ci
 npm run build
+npm run db:init
 pm2 restart opennote-api
 ```
 
 `dist/` is gitignored, so the build step is required. `npm run db:init` is safe to re-run: it applies the schema, additive migrations and seed data without overwriting existing rows.
 
-> **Schema changes:** `db:init` also applies additive migrations (for example `users.avatar_path`, added with the profile-picture feature). Run it once after pulling a release that adds a column, then restart pm2.
+> **Schema changes:** `db:init` also applies additive migrations (for example `users.avatar_path` and the email-verification columns). Run it once after pulling a release that adds a column, then restart pm2. The email-verification migration marks accounts that already existed as verified, so current users are not locked out.
 
 > If `git pull` complains about local changes to `backend/scripts/smoke-test.mjs`, the deployed copy was patched to send auth tokens. Commit that fix from your machine first, or run `git checkout -- backend/scripts/smoke-test.mjs` on the server before pulling.
 
@@ -1020,6 +1086,7 @@ Uploads grow with usage; plan for S3/EFS before hosting many large notes.
 
 - Rotate `JWT_SECRET`: edit `backend/.env`, `pm2 restart opennote-api --update-env`. **All users are signed out.**
 - Rotate the DB password: `ALTER USER` in MariaDB, update `.env`, restart pm2.
+- Rotate `RESEND_API_KEY`: create a new sending key in Resend, update `.env`, `pm2 restart opennote-api --update-env`, then revoke the old key.
 - Never commit `.env`; it is gitignored and `chmod 600`.
 
 ### Allowed origins
@@ -1088,6 +1155,19 @@ That message comes from `fetch` throwing — it never received an HTTP response.
 | `ECONNREFUSED 127.0.0.1:3306` | MariaDB not running | `sudo systemctl status mariadb` |
 | API logs `[db] could not connect` but starts | The app logs the error and still listens | Fix `.env`, restart pm2 |
 
+### Email verification
+
+| Symptom | Cause | Fix |
+| --- | --- | --- |
+| Registration succeeds but no email arrives | `RESEND_API_KEY` missing/invalid, or the key lacks sending access | Check `pm2 logs opennote-api` for `[mail]` lines, fix `.env`, restart with `--update-env` |
+| Resend returns `403` / `domain is not verified` | `MAIL_FROM` uses a domain that is not verified in Resend | Verify the domain's DNS records, or use an address on the verified domain |
+| Only the Resend account owner receives mail | Sender is `onboarding@resend.dev` (shared sandbox) | Verify a domain and set `MAIL_FROM=OpenNote <no-reply@yourdomain.com>` |
+| Link opens `localhost:5173` | `APP_URL` was not set in production | Set `APP_URL` to the Amplify URL and restart pm2 |
+| "This verification link is invalid or has expired" | Link is older than 24 hours, already used, or was replaced by a resend | Request a new link from the login or registration page |
+| "Resend verification email" appears to do nothing | 60-second cooldown returns the same success response to prevent account enumeration | Wait a minute and try again |
+| Login still returns 403 after verifying | Different account, or the verification request failed | Check `users.email_verified` for that email; reopen the newest link |
+| Local development cannot send mail | No Resend key (expected) | Use the `devVerifyUrl` returned by the API or printed in the API log |
+
 ### Uploads and proxying
 
 | Symptom | Cause | Fix |
@@ -1120,6 +1200,10 @@ That message comes from `fetch` throwing — it never received an HTTP response.
 - [x] HTTPS enforced with an auto-renewed certificate
 - [x] CORS restricted to the Amplify origin
 - [x] Passwords hashed with bcrypt
+- [x] Email verification tokens are 32 random bytes, stored only as SHA-256 hashes, single-use, and expire after 24 hours
+- [x] Login is blocked with **403** until the email address is verified
+- [x] Resend responses do not reveal whether an account exists, and resends are rate-limited per account
+- [x] `RESEND_API_KEY` lives only in `backend/.env` (never in the frontend bundle or git)
 - [x] Uploads validated by MIME type, extension and size
 - [ ] Replace `launch-wizard-1` with a named security group
 - [ ] Add rate limiting on `/api/auth/login`
@@ -1150,7 +1234,8 @@ A `t3.small` upgrade adds roughly $7/month.
 - **Uploads on local disk.** Fine for one instance, but not shared and not replicated. Move to S3 (or EFS) before scaling out.
 - **No automated backups yet.** Add the cron script and EBS snapshots.
 - **1 GB RAM / 8 GB disk.** Swap is enabled, but large PDF uploads and heavy builds will be slow. `t3.small` + 25 GB is the recommended baseline.
-- **No rate limiting** on auth endpoints.
+- **Email deliverability depends on Resend.** Production requires a verified sending domain; the shared `onboarding@resend.dev` sender only reaches the Resend account owner. Verification mail can still land in spam, so users are told to check that folder.
+- **No rate limiting** on auth endpoints (verification resends have a per-account 60-second cooldown, but login does not).
 - **No moderation queue.** Notes publish immediately; `notes.status` already supports `published`/`hidden`.
 - **Latency.** The instance is in Stockholm; clients in West Africa see 0.2–1 s round trips (occasionally worse on mobile networks). A closer region would help.
 - **Certificate/domain.** DuckDNS is a free stopgap; a real domain is recommended for production.

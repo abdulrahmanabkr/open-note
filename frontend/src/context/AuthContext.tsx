@@ -20,13 +20,27 @@ export interface RegisterInput {
   matricNo?: string | null;
 }
 
+export interface RegisterResult {
+  user: User;
+  verificationSent: boolean;
+  /** Only returned outside production builds of the API. */
+  devVerifyUrl?: string;
+}
+
+export interface ResendResult {
+  sent: boolean;
+  devVerifyUrl?: string;
+}
+
 interface AuthContextValue {
   user: User | null;
   loading: boolean;
   isAuthenticated: boolean;
   isAdmin: boolean;
   login: (email: string, password: string) => Promise<User>;
-  register: (input: RegisterInput) => Promise<User>;
+  register: (input: RegisterInput) => Promise<RegisterResult>;
+  verifyEmail: (token: string) => Promise<User>;
+  resendVerification: (email: string) => Promise<ResendResult>;
   logout: () => void;
   refresh: () => Promise<void>;
   setUser: (user: User | null) => void;
@@ -77,10 +91,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const register = useCallback(async (input: RegisterInput) => {
-    const data = await api.post<{ token: string; user: User }>('/auth/register', input);
+    // Registration no longer signs the user in: they must confirm their email
+    // address first, so no token is returned or stored here.
+    return api.post<RegisterResult>('/auth/register', input);
+  }, []);
+
+  const verifyEmail = useCallback(async (token: string) => {
+    const data = await api.post<{ token: string; user: User }>('/auth/verify-email', { token });
     tokenStore.set(data.token);
     setUser(data.user);
     return data.user;
+  }, []);
+
+  const resendVerification = useCallback(async (email: string) => {
+    return api.post<ResendResult>('/auth/resend-verification', { email });
   }, []);
 
   const logout = useCallback(() => {
@@ -102,11 +126,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       isAdmin: user?.role === 'admin' || user?.role === 'superadmin',
       login,
       register,
+      verifyEmail,
+      resendVerification,
       logout,
       refresh,
       setUser,
     }),
-    [user, loading, login, register, logout, refresh],
+    [user, loading, login, register, verifyEmail, resendVerification, logout, refresh],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

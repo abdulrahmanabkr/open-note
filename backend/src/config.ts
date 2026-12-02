@@ -17,9 +17,19 @@ export const config = {
   env: process.env.NODE_ENV ?? 'development',
   port: num(process.env.PORT, 4000),
   clientOrigin: process.env.CLIENT_ORIGIN ?? 'http://localhost:5173',
+  // Public URL of the web app, used to build verification links.
+  appUrl: (process.env.APP_URL ?? 'http://localhost:5173').replace(/\/$/, ''),
   jwt: {
     secret: jwtSecret,
     expiresIn: '7d' as const,
+  },
+  mail: {
+    resendApiKey: process.env.RESEND_API_KEY ?? '',
+    from: process.env.MAIL_FROM ?? 'OpenNote <onboarding@resend.dev>',
+  },
+  emailVerification: {
+    ttlHours: num(process.env.VERIFY_TOKEN_TTL_HOURS, 24),
+    resendCooldownSeconds: num(process.env.VERIFY_RESEND_COOLDOWN_SECONDS, 60),
   },
   db: {
     host: process.env.DB_HOST ?? '127.0.0.1',
