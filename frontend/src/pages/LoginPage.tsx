@@ -11,6 +11,12 @@ const DEMO_ACCOUNTS = [
   { label: 'Admin demo', email: 'admin@opennote.app', password: 'Admin1234!' },
 ];
 
+// The quick-fill buttons are a development convenience only. They are removed
+// from production builds; set VITE_SHOW_DEMO_ACCOUNTS=true to force them on
+// (for example in a staging build).
+const SHOW_DEMO_ACCOUNTS =
+  import.meta.env.DEV || import.meta.env.VITE_SHOW_DEMO_ACCOUNTS === 'true';
+
 export function LoginPage() {
   const { login, user } = useAuth();
   const { notify } = useToast();
@@ -131,17 +137,19 @@ export function LoginPage() {
             </button>
           </form>
 
-          <div className="demo-box">
-            <span className="demo-box__label">Try a seeded account</span>
-            <div className="demo-box__buttons">
-              {DEMO_ACCOUNTS.map((account) => (
-                <button key={account.email} type="button" onClick={() => fillDemo(account)}>
-                  <CheckIcon size={14} /> {account.label}
-                </button>
-              ))}
+          {SHOW_DEMO_ACCOUNTS ? (
+            <div className="demo-box">
+              <span className="demo-box__label">Try a seeded account</span>
+              <div className="demo-box__buttons">
+                {DEMO_ACCOUNTS.map((account) => (
+                  <button key={account.email} type="button" onClick={() => fillDemo(account)}>
+                    <CheckIcon size={14} /> {account.label}
+                  </button>
+                ))}
+              </div>
+              <p>Student: zara@opennote.app · Admin: admin@opennote.app</p>
             </div>
-            <p>Student: zara@opennote.app · Admin: admin@opennote.app</p>
-          </div>
+          ) : null}
 
           <p className="auth__switch">
             New here? <Link to={`/register${next !== '/dashboard' ? `?next=${encodeURIComponent(next)}` : ''}`}>Create an account</Link>

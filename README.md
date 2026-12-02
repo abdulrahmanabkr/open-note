@@ -229,7 +229,9 @@ Set `DB_PORT=3307` in `backend/.env` to use it.
 | Student | `david@opennote.app` | `Student1234!` |
 | Student | `fatima@opennote.app` | `Student1234!` |
 
-The login screen has buttons that fill the student and admin demo credentials for you.
+The login screen has buttons that fill the student and admin demo credentials for you. Those buttons only appear in local development (`npm run dev`) — production builds hide them. Set `VITE_SHOW_DEMO_ACCOUNTS=true` if you ever need them in a deployed build.
+
+> The seeded accounts themselves are inserted by `npm run db:seed`. They still exist in the database until you delete them; hiding the buttons does not disable the logins.
 
 ---
 
@@ -256,6 +258,7 @@ The login screen has buttons that fill the student and admin demo credentials fo
 | Variable | Purpose |
 | --- | --- |
 | `VITE_API_URL` | Full API base **including `/api`**, e.g. `https://opennote-abdul.duckdns.org/api` |
+| `VITE_SHOW_DEMO_ACCOUNTS` | Optional. Set to `true` to show the demo quick-fill buttons in a production build. `npm run dev` always shows them; production builds hide them by default. |
 
 Notes:
 - Vite inlines this value **at build time** — changing it requires a rebuild/redeploy.
