@@ -381,7 +381,7 @@ When a note is published (`POST /api/notes`) or an admin publishes an announceme
 - **Email** is enabled by default for every account and uses the same Resend configuration as verification. The message links to the note or the announcements feed and includes a link to notification settings.
 - **Telegram** is enabled by default in the database but only delivers after a user connects a chat. From **Profile → Notifications**, `POST /api/notifications/telegram/link` creates a 15-minute, single-use code and returns `https://t.me/<bot>?start=<code>`. The user presses **Start**; the bot webhook stores the chat ID and confirms the connection. The profile page polls until the link is confirmed.
 - Users can pause email or Telegram independently (`PATCH /api/notifications/settings`) or disconnect Telegram entirely (`DELETE /api/notifications/telegram`). Sending `/stop` to the bot also pauses Telegram messages.
-- Delivery runs in the background after the publish response, with a small concurrency limit. Failures are logged as `[notify]` and `[mail]`/`[telegram]` lines and never block publishing.
+- Delivery runs in the background after the publish response, with a small concurrency limit. Email sends are spaced globally to stay under Resend's 10 requests/second limit. Failures are logged as `[notify]` and `[mail]`/`[telegram]` lines and never block publishing.
 - The webhook is registered automatically at startup when `TELEGRAM_BOT_TOKEN` is set, using `${PUBLIC_API_URL}/telegram/webhook` and the optional secret header.
 
 > **Resend sandbox:** until a sending domain is verified, Resend only delivers to the address that owns the Resend account. Email notifications to other students will fail with a `403` from Resend until `MAIL_FROM` uses a verified domain.
@@ -512,7 +512,7 @@ API_URL=http://localhost:4000 npm run smoke
 
 It creates a temporary student, note and announcement, verifies permissions, uploads, downloads, bookmarks and admin routes, then deletes everything it created. Because `/api/notes` and `/api/announcements` require auth, the test sends the seeded student's token on those reads.
 
-It also covers email verification: registration returns no JWT, unverified login is rejected with **403**, resending works, and a development `devVerifyUrl` activates the account. In production the verification link is only in the email, so those later authenticated checks fall back to the seeded student. Notification settings are exercised (load, disable email, re-enable email); actual email/Telegram delivery is logged but not asserted, so the suite does not need live provider credentials.
+It also covers email verification: registration returns no JWT, unverified login is rejected with **403**, resending works, and a development `devVerifyUrl` activates the account. In production the verification link is only in the email, so those later authenticated checks fall back to the seeded student. Notification settings are exercised (load, disable email, re-enable email); actual email/Telegram delivery is logged but not asserted, so the suite does not need live provider credentials. **Against production the suite publishes and deletes a test note and announcement, which sends real notification emails/Telegram messages to users who enabled them.** Run it during a quiet period or ask users to pause notifications first.
 
 ---
 

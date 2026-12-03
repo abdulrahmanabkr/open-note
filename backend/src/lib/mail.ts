@@ -83,6 +83,31 @@ function renderVerificationText(name: string, url: string): string {
   ].join('\n');
 }
 
+/**
+ * Resend allows 10 requests per second. Note and announcement deliveries can
+ * overlap, so space every send globally instead of bursting past that limit.
+ */
+const EMAIL_SPACING_MS = 110;
+let emailQueue: Promise<void> = Promise.resolve();
+let lastEmailAt = 0;
+
+function scheduleEmailSend<T>(task: () => Promise<T>): Promise<T> {
+  const run = emailQueue.then(async () => {
+    const wait = Math.max(0, EMAIL_SPACING_MS - (Date.now() - lastEmailAt));
+    if (wait > 0) await new Promise((resolve) => setTimeout(resolve, wait));
+    try {
+      return await task();
+    } finally {
+      lastEmailAt = Date.now();
+    }
+  });
+  emailQueue = run.then(
+    () => undefined,
+    () => undefined,
+  );
+  return run;
+}
+
 /** Sends one email through the Resend HTTP API. */
 export async function sendEmail(message: EmailMessage): Promise<SendResult> {
   if (!config.mail.resendApiKey) {
@@ -92,21 +117,23 @@ export async function sendEmail(message: EmailMessage): Promise<SendResult> {
   }
 
   try {
-    const response = await fetch('https://api.resend.com/emails', {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${config.mail.resendApiKey}`,
-        'Content-Type': 'application/json',
-      },
-      signal: AbortSignal.timeout(15000),
-      body: JSON.stringify({
-        from: config.mail.from,
-        to: [message.to],
-        subject: message.subject,
-        html: message.html,
-        text: message.text,
+    const response = await scheduleEmailSend(() =>
+      fetch('https://api.resend.com/emails', {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${config.mail.resendApiKey}`,
+          'Content-Type': 'application/json',
+        },
+        signal: AbortSignal.timeout(15000),
+        body: JSON.stringify({
+          from: config.mail.from,
+          to: [message.to],
+          subject: message.subject,
+          html: message.html,
+          text: message.text,
+        }),
       }),
-    });
+    );
 
     if (!response.ok) {
       const body = await response.text().catch(() => '');
