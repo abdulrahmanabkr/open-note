@@ -151,3 +151,18 @@ export interface NoteFilters {
   sort?: string;
   page?: string;
 }
+
+export interface NotificationSettings {
+  emailEnabled: boolean;
+  telegramEnabled: boolean;
+  telegramConnected: boolean;
+  telegramUsername: string | null;
+  telegramBotUsername: string | null;
+  emailVerified: boolean;
+}
+
+export interface TelegramLink {
+  url: string;
+  botUsername: string;
+  expiresInSeconds: number;
+}

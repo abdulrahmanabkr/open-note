@@ -138,6 +138,34 @@ check(
 const me = await call('/auth/me', { token: tester });
 check('auth/me works', me.status === 200 && me.data?.user?.email === testerEmail);
 
+const notificationSettings = await call('/notifications/settings', { token: tester });
+check(
+  'notification settings load',
+  notificationSettings.status === 200 &&
+    notificationSettings.data?.emailEnabled === true &&
+    notificationSettings.data?.emailVerified === true,
+);
+
+const notificationsOff = await call('/notifications/settings', {
+  method: 'PATCH',
+  token: tester,
+  body: { emailEnabled: false },
+});
+check(
+  'email notifications can be turned off',
+  notificationsOff.status === 200 && notificationsOff.data?.emailEnabled === false,
+);
+
+const notificationsOn = await call('/notifications/settings', {
+  method: 'PATCH',
+  token: tester,
+  body: { emailEnabled: true },
+});
+check(
+  'email notifications can be turned back on',
+  notificationsOn.status === 200 && notificationsOn.data?.emailEnabled === true,
+);
+
 const currentProfile = me.data?.user;
 const profile = await call('/auth/me', {
   method: 'PATCH',

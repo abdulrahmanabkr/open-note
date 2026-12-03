@@ -7,13 +7,16 @@ import morgan from 'morgan';
 import { config } from './config';
 import { assertDatabaseConnection } from './db/pool';
 import { errorHandler } from './lib/http';
+import { setTelegramWebhook } from './lib/telegram';
 import { requireAuth } from './middleware/auth';
 import { adminRouter } from './routes/admin';
 import { announcementsRouter } from './routes/announcements';
 import { authRouter } from './routes/auth';
 import { notesRouter } from './routes/notes';
+import { notificationsRouter } from './routes/notifications';
 import { statsRouter } from './routes/stats';
 import { taxonomyRouter } from './routes/taxonomy';
+import { telegramRouter } from './routes/telegram';
 
 export const app = express();
 
@@ -63,6 +66,10 @@ app.get('/api/health', (_req, res) => {
 });
 
 app.use('/api/auth', authRouter);
+app.use('/api/notifications', notificationsRouter);
+// Telegram calls this endpoint directly; it authenticates with the secret token
+// header instead of a user JWT.
+app.use('/api/telegram', telegramRouter);
 // Every content endpoint requires a signed-in user. `/api/taxonomy` stays public
 // because the registration form needs the school/department lists before login.
 app.use('/api/notes', requireAuth, notesRouter);
@@ -91,6 +98,11 @@ async function start(): Promise<void> {
     // eslint-disable-next-line no-console
     console.log(`[api] OpenNote listening on http://localhost:${config.port}`);
   });
+
+  // Registering is idempotent and keeps the webhook URL correct after a deploy.
+  if (config.telegram.botToken) {
+    void setTelegramWebhook();
+  }
 
   const shutdown = (signal: string) => {
     // eslint-disable-next-line no-console

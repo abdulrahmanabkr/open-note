@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { ApiError, api } from '../api/client';
-import type { Taxonomy, User } from '../api/types';
+import type { NotificationSettings, Taxonomy, TelegramLink, User } from '../api/types';
 import { Avatar } from '../components/Avatar';
 import { ErrorNotice } from '../components/ErrorNotice';
 import { useAuth } from '../context/AuthContext';
@@ -27,10 +27,46 @@ export function ProfilePage() {
   const [saving, setSaving] = useState(false);
   const [avatarBusy, setAvatarBusy] = useState(false);
   const avatarInputRef = useRef<HTMLInputElement>(null);
+  const [notifications, setNotifications] = useState<NotificationSettings | null>(null);
+  const [notificationsError, setNotificationsError] = useState<string | null>(null);
+  const [notificationsSaving, setNotificationsSaving] = useState(false);
+  const [telegramLink, setTelegramLink] = useState<string | null>(null);
+  const [telegramBusy, setTelegramBusy] = useState(false);
 
   useEffect(() => {
     api.get<Taxonomy>('/taxonomy').then(setTaxonomy).catch(() => undefined);
   }, []);
+
+  useEffect(() => {
+    api
+      .get<NotificationSettings>('/notifications/settings')
+      .then(setNotifications)
+      .catch(() => setNotificationsError('Could not load your notification settings.'));
+  }, []);
+
+  // After the user opens the Telegram link, poll until the bot webhook links
+  // the chat. Stop as soon as it is connected or the page is left.
+  useEffect(() => {
+    if (!telegramLink || notifications?.telegramConnected) return;
+    let active = true;
+    const timer = window.setInterval(() => {
+      api
+        .get<NotificationSettings>('/notifications/settings')
+        .then((data) => {
+          if (!active) return;
+          setNotifications(data);
+          if (data.telegramConnected) {
+            setTelegramLink(null);
+            notify('Telegram connected.');
+          }
+        })
+        .catch(() => undefined);
+    }, 5000);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+    };
+  }, [telegramLink, notifications?.telegramConnected, notify]);
 
   useEffect(() => {
     if (!user) return;
@@ -117,6 +153,48 @@ export function ProfilePage() {
     }
   };
 
+  const updateNotifications = async (patch: { emailEnabled?: boolean; telegramEnabled?: boolean }) => {
+    setNotificationsSaving(true);
+    setNotificationsError(null);
+    try {
+      const data = await api.patch<NotificationSettings>('/notifications/settings', patch);
+      setNotifications(data);
+    } catch (err) {
+      setNotificationsError(err instanceof ApiError ? err.message : 'Could not save your notification settings.');
+    } finally {
+      setNotificationsSaving(false);
+    }
+  };
+
+  const handleTelegramConnect = async () => {
+    setTelegramBusy(true);
+    setNotificationsError(null);
+    try {
+      const data = await api.post<TelegramLink>('/notifications/telegram/link');
+      setTelegramLink(data.url);
+      window.open(data.url, '_blank', 'noopener,noreferrer');
+    } catch (err) {
+      setNotificationsError(err instanceof ApiError ? err.message : 'Could not create a Telegram link.');
+    } finally {
+      setTelegramBusy(false);
+    }
+  };
+
+  const handleTelegramDisconnect = async () => {
+    setTelegramBusy(true);
+    setNotificationsError(null);
+    try {
+      const data = await api.delete<NotificationSettings>('/notifications/telegram');
+      setNotifications(data);
+      setTelegramLink(null);
+      notify('Telegram disconnected.');
+    } catch (err) {
+      setNotificationsError(err instanceof ApiError ? err.message : 'Could not disconnect Telegram.');
+    } finally {
+      setTelegramBusy(false);
+    }
+  };
+
   return (
     <section className="container page-section">
       <div className="page-head">
@@ -192,7 +270,8 @@ export function ProfilePage() {
           </Link>
         </aside>
 
-        <div className="panel">
+        <div className="profile-main">
+          <div className="panel">
           <div className="panel__head">
             <span className="step">✎</span>
             <div>
@@ -279,6 +358,92 @@ export function ProfilePage() {
               </button>
             </div>
           </form>
+          </div>
+
+          <div className="panel" id="notifications">
+            <div className="panel__head">
+              <span className="step">🔔</span>
+              <div>
+                <h2>Notifications</h2>
+                <p>Get an email or Telegram message when a new note or announcement is published.</p>
+              </div>
+            </div>
+
+            {notificationsError ? <ErrorNotice message={notificationsError} /> : null}
+
+            {notifications ? (
+              <div className="notification-settings">
+                <label className="notification-row">
+                  <span className="notification-row__copy">
+                    <strong>Email</strong>
+                    <small>{user.email}</small>
+                  </span>
+                  <input
+                    type="checkbox"
+                    className="notification-switch"
+                    checked={notifications.emailEnabled}
+                    disabled={notificationsSaving}
+                    onChange={(event) => void updateNotifications({ emailEnabled: event.target.checked })}
+                  />
+                </label>
+
+                <div className="notification-row">
+                  <span className="notification-row__copy">
+                    <strong>Telegram</strong>
+                    <small>
+                      {notifications.telegramConnected
+                        ? `Connected${notifications.telegramUsername ? ` as @${notifications.telegramUsername}` : ''}`
+                        : 'Connect your Telegram account for instant alerts.'}
+                    </small>
+                  </span>
+                  <input
+                    type="checkbox"
+                    className="notification-switch"
+                    checked={notifications.telegramEnabled}
+                    disabled={notificationsSaving || !notifications.telegramConnected}
+                    onChange={(event) => void updateNotifications({ telegramEnabled: event.target.checked })}
+                  />
+                </div>
+
+                <div className="notification-telegram">
+                  {notifications.telegramConnected ? (
+                    <button
+                      type="button"
+                      className="btn btn--ghost btn--sm"
+                      onClick={() => void handleTelegramDisconnect()}
+                      disabled={telegramBusy}
+                    >
+                      {telegramBusy ? 'Disconnecting…' : 'Disconnect Telegram'}
+                    </button>
+                  ) : (
+                    <>
+                      <button
+                        type="button"
+                        className="btn btn--primary btn--sm"
+                        onClick={() => void handleTelegramConnect()}
+                        disabled={telegramBusy}
+                      >
+                        {telegramBusy ? 'Opening…' : 'Connect Telegram'}
+                      </button>
+                      {telegramLink ? (
+                        <a className="text-link" href={telegramLink} target="_blank" rel="noreferrer">
+                          Open the Telegram bot
+                        </a>
+                      ) : null}
+                      <p className="field__hint">
+                        Open the bot, press Start, then come back here. This page checks automatically.
+                      </p>
+                    </>
+                  )}
+                  {!notifications.telegramBotUsername ? (
+                    <p className="field__hint">Telegram is not configured on this server yet.</p>
+                  ) : null}
+                </div>
+              </div>
+            ) : (
+              <p className="muted">Loading notification settings…</p>
+            )}
+          </div>
         </div>
       </div>
     </section>

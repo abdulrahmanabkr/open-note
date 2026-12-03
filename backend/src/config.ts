@@ -27,9 +27,21 @@ export const config = {
     resendApiKey: process.env.RESEND_API_KEY ?? '',
     from: process.env.MAIL_FROM ?? 'OpenNote <onboarding@resend.dev>',
   },
+  telegram: {
+    botToken: process.env.TELEGRAM_BOT_TOKEN ?? '',
+    botUsername: (process.env.TELEGRAM_BOT_USERNAME ?? '').replace(/^@/, ''),
+    webhookSecret: process.env.TELEGRAM_WEBHOOK_SECRET ?? '',
+  },
+  // Externally reachable API base (including /api), used to register the
+  // Telegram webhook. Local development usually leaves this at the default.
+  publicApiUrl: (process.env.PUBLIC_API_URL ?? 'http://localhost:4000/api').replace(/\/$/, ''),
   emailVerification: {
     ttlHours: num(process.env.VERIFY_TOKEN_TTL_HOURS, 24),
     resendCooldownSeconds: num(process.env.VERIFY_RESEND_COOLDOWN_SECONDS, 60),
+  },
+  notifications: {
+    // Minimum wait between generating Telegram connection links for one user.
+    telegramLinkCooldownSeconds: num(process.env.TELEGRAM_LINK_COOLDOWN_SECONDS, 60),
   },
   db: {
     host: process.env.DB_HOST ?? '127.0.0.1',

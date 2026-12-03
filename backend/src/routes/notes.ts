@@ -7,6 +7,7 @@ import { config } from '../config';
 import { pool } from '../db/pool';
 import { LEVELS, NOTE_TYPE_VALUES, NOTE_TYPES } from '../lib/constants';
 import { ApiError, asyncHandler, getPagination, isNumericId, paginationMeta } from '../lib/http';
+import { notifyNewNote } from '../lib/notifications';
 import { optionalId } from '../lib/schemas';
 import { optionalAuth, requireAuth } from '../middleware/auth';
 import { deleteUpload, normalizeNoteUploads, uploadNoteImages } from '../middleware/upload';
@@ -369,6 +370,7 @@ notesRouter.post(
 
       const [rows] = await pool.query<NoteRow[]>(`${NOTE_SELECT} WHERE n.id = ?`, [result.insertId]);
       res.status(201).json({ note: mapNote(rows[0]) });
+      void notifyNewNote(result.insertId);
     } catch (error) {
       cleanupFiles(files);
       throw error;

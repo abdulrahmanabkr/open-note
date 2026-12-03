@@ -47,6 +47,7 @@ Built with **React + TypeScript** (frontend), **Node.js + Express** (backend) an
 - **Manage your own notes**: edit details, add pages, remove pages or delete the note.
 - **Profile page** to keep name, school, department, level, matric number and bio current.
 - **Profile pictures**: upload any JPG, PNG, WEBP, GIF or AVIF image (up to 8 MB), change it later or remove it to fall back to initials. The picture appears in the header, on your dashboard, on every note you publish and in the admin directory.
+- **Notifications**: get an email (Resend) and/or Telegram message when a note or announcement is published. Email is on by default; connect Telegram from your profile with a one-tap bot link. Both channels can be paused at any time.
 
 ### For admins
 - **Three roles**: `student`, `admin`, `superadmin`.
@@ -246,8 +247,13 @@ The login screen has buttons that fill the student and admin demo credentials fo
 | `CLIENT_ORIGIN` | yes | `http://localhost:5173` | Allowed browser origins, comma-separated, no trailing slash |
 | `APP_URL` | yes | `http://localhost:5173` | Public web-app URL used in verification links (no trailing slash) |
 | `JWT_SECRET` | **yes** | dev fallback | Signing key for sessions; **required** when `NODE_ENV=production` |
-| `RESEND_API_KEY` | production | — | Resend API key used to send verification emails |
-| `MAIL_FROM` | production | `OpenNote <onboarding@resend.dev>` | Sender shown in verification emails; must be a verified Resend domain |
+| `RESEND_API_KEY` | production | — | Resend API key used to send verification and notification emails |
+| `MAIL_FROM` | production | `OpenNote <onboarding@resend.dev>` | Sender shown in emails; must be a verified Resend domain |
+| `TELEGRAM_BOT_TOKEN` | for Telegram | — | Bot token from [@BotFather](https://t.me/BotFather) |
+| `TELEGRAM_BOT_USERNAME` | for Telegram | — | Bot username without `@`, used in the connection link |
+| `TELEGRAM_WEBHOOK_SECRET` | recommended | — | Random string Telegram must send with every webhook call |
+| `PUBLIC_API_URL` | for Telegram | `http://localhost:4000/api` | Public API base including `/api`; the webhook is registered at `${PUBLIC_API_URL}/telegram/webhook` |
+| `TELEGRAM_LINK_COOLDOWN_SECONDS` | no | `60` | Minimum wait between Telegram connection links for one account |
 | `VERIFY_TOKEN_TTL_HOURS` | no | `24` | Lifetime of an email verification link |
 | `VERIFY_RESEND_COOLDOWN_SECONDS` | no | `60` | Minimum wait between verification resends for one account |
 | `DB_HOST` | yes | `127.0.0.1` | Database host |
@@ -286,9 +292,9 @@ open-note/
 │   │   │   ├── pool.ts            # mysql2 pool
 │   │   │   ├── init.ts            # create DB + apply schema + seed
 │   │   │   └── seed.ts            # schools, courses, accounts, notes, updates
-│   │   ├── lib/                   # http helpers, jwt, zod schemas, users
+│   │   ├── lib/                   # http helpers, jwt, zod schemas, users, mail, Telegram, notifications
 │   │   ├── middleware/            # auth/roles, multer uploads
-│   │   └── routes/                # auth, notes, announcements, taxonomy, admin, stats
+│   │   └── routes/                # auth, notes, announcements, notifications, Telegram, taxonomy, admin, stats
 │   ├── uploads/
 │   │   ├── notes/                 # runtime note pages (gitignored)
 │   │   ├── avatars/               # runtime profile pictures (gitignored)
@@ -369,6 +375,17 @@ In development (`NODE_ENV` not `production`) the API also returns `devVerifyUrl`
 
 > Accounts that existed before this feature was added are marked verified by the migration, so existing users are not locked out.
 
+### Notifications
+When a note is published (`POST /api/notes`) or an admin publishes an announcement (`POST /api/announcements`), the API notifies every **verified** user who has that channel enabled, excluding the person who published it.
+
+- **Email** is enabled by default for every account and uses the same Resend configuration as verification. The message links to the note or the announcements feed and includes a link to notification settings.
+- **Telegram** is enabled by default in the database but only delivers after a user connects a chat. From **Profile → Notifications**, `POST /api/notifications/telegram/link` creates a 15-minute, single-use code and returns `https://t.me/<bot>?start=<code>`. The user presses **Start**; the bot webhook stores the chat ID and confirms the connection. The profile page polls until the link is confirmed.
+- Users can pause email or Telegram independently (`PATCH /api/notifications/settings`) or disconnect Telegram entirely (`DELETE /api/notifications/telegram`). Sending `/stop` to the bot also pauses Telegram messages.
+- Delivery runs in the background after the publish response, with a small concurrency limit. Failures are logged as `[notify]` and `[mail]`/`[telegram]` lines and never block publishing.
+- The webhook is registered automatically at startup when `TELEGRAM_BOT_TOKEN` is set, using `${PUBLIC_API_URL}/telegram/webhook` and the optional secret header.
+
+> **Resend sandbox:** until a sending domain is verified, Resend only delivers to the address that owns the Resend account. Email notifications to other students will fail with a `403` from Resend until `MAIL_FROM` uses a verified domain.
+
 ### Session handling
 - `POST /api/auth/login` returns `{ token, user }`.
 - The token is kept in `localStorage` (`opennote.token`) and restored on load.
@@ -384,7 +401,7 @@ Base URL (production): `https://opennote-abdul.duckdns.org/api`
 Local: `http://localhost:4000/api`
 Authenticated requests use `Authorization: Bearer <jwt>`.
 
-Everything except `POST /auth/register`, `POST /auth/login`, `POST /auth/verify-email`, `POST /auth/resend-verification` and `/taxonomy` requires a signed-in user. The web app mirrors this: only `/login`, `/register` and `/verify-email` are reachable without a session; every other page redirects to the login screen.
+Everything except `POST /auth/register`, `POST /auth/login`, `POST /auth/verify-email`, `POST /auth/resend-verification`, `/taxonomy` and `/telegram/webhook` requires a signed-in user. The webhook authenticates Telegram with `TELEGRAM_WEBHOOK_SECRET` instead of a JWT. The web app mirrors this: only `/login`, `/register` and `/verify-email` are reachable without a session; every other page redirects to the login screen.
 
 ### Auth
 | Method | Path | Access | Purpose |
@@ -417,9 +434,18 @@ Everything except `POST /auth/register`, `POST /auth/login`, `POST /auth/verify-
 | --- | --- | --- | --- |
 | GET | `/announcements` | auth | Feed (pinned first); filters `category`, `q` |
 | GET | `/announcements/:id` | auth | Single update |
-| POST | `/announcements` | admin | Publish an update |
+| POST | `/announcements` | admin | Publish an update (notifies users) |
 | PATCH | `/announcements/:id` | admin | Edit/pin |
 | DELETE | `/announcements/:id` | admin | Delete |
+
+### Notifications
+| Method | Path | Access | Purpose |
+| --- | --- | --- | --- |
+| GET | `/notifications/settings` | auth | Email/Telegram preferences and connection state |
+| PATCH | `/notifications/settings` | auth | Toggle `emailEnabled` / `telegramEnabled` |
+| POST | `/notifications/telegram/link` | auth | Create a 15-minute Telegram deep link |
+| DELETE | `/notifications/telegram` | auth | Disconnect the Telegram chat |
+| POST | `/telegram/webhook` | Telegram secret | Bot updates (`/start`, `/stop`) |
 
 ### Reference data & administration
 | Method | Path | Access | Purpose |
@@ -439,7 +465,7 @@ Uploads are served from `GET /uploads/...`.
 ## Database model
 
 - `schools` → `departments` → `courses`
-- `users` (role, school, department, level, matric number, bio, avatar path, email-verification state)
+- `users` (role, school, department, level, matric number, bio, avatar path, email-verification state, notification preferences, Telegram chat/link state)
 - `notes` (publisher, department/school/course, level, session, type, views, downloads, timestamps)
 - `note_images` (one row per page, ordered)
 - `announcements` (category, pinned flag, author)
@@ -486,7 +512,7 @@ API_URL=http://localhost:4000 npm run smoke
 
 It creates a temporary student, note and announcement, verifies permissions, uploads, downloads, bookmarks and admin routes, then deletes everything it created. Because `/api/notes` and `/api/announcements` require auth, the test sends the seeded student's token on those reads.
 
-It also covers email verification: registration returns no JWT, unverified login is rejected with **403**, resending works, and a development `devVerifyUrl` activates the account. In production the verification link is only in the email, so those later authenticated checks fall back to the seeded student.
+It also covers email verification: registration returns no JWT, unverified login is rejected with **403**, resending works, and a development `devVerifyUrl` activates the account. In production the verification link is only in the email, so those later authenticated checks fall back to the seeded student. Notification settings are exercised (load, disable email, re-enable email); actual email/Telegram delivery is logged but not asserted, so the suite does not need live provider credentials.
 
 ---
 
@@ -762,7 +788,37 @@ Registration creates an unverified account and emails a confirmation link. The A
 
 **Testing without a verified domain:** Resend's shared `onboarding@resend.dev` sender only delivers to the email address that owns the Resend account. It is fine for a one-off test, but real students need a verified domain. In development (`NODE_ENV` not `production`) the API returns `devVerifyUrl` and logs the link, so no key is needed locally.
 
-#### 2.8 Run the API with pm2
+#### 2.8 Set up Telegram notifications
+
+1. Open [@BotFather](https://t.me/BotFather) in Telegram, send `/newbot`, choose a name and a username ending in `bot`, and copy the token.
+2. Add these lines to `backend/.env`:
+   ```env
+   TELEGRAM_BOT_TOKEN=<token from BotFather>
+   TELEGRAM_BOT_USERNAME=<username without @>
+   TELEGRAM_WEBHOOK_SECRET=<openssl rand -hex 32>
+   PUBLIC_API_URL=https://opennote-abdul.duckdns.org/api
+   ```
+3. Restart the API. On startup it calls Telegram's `setWebhook` with `${PUBLIC_API_URL}/telegram/webhook` and the secret header:
+   ```bash
+   pm2 restart opennote-api --update-env
+   pm2 logs opennote-api --lines 30 --nostream | grep telegram
+   ```
+4. Confirm the webhook from any machine:
+   ```bash
+   curl -s "https://api.telegram.org/bot<token>/getWebhookInfo"
+   ```
+   It should show the DuckDNS URL, no `last_error_message`, and pending updates near zero.
+5. Sign in to OpenNote, open **Profile → Notifications**, click **Connect Telegram**, press **Start** in the bot, and return to the page. It polls until the chat is linked.
+6. Publish a test note or announcement from a second account and confirm the Telegram message arrives.
+
+If automatic registration fails (for example the API cannot reach Telegram), register it manually:
+```bash
+curl -X POST "https://api.telegram.org/bot<token>/setWebhook" \
+  -H 'Content-Type: application/json' \
+  -d '{"url":"https://opennote-abdul.duckdns.org/api/telegram/webhook","secret_token":"<secret>","allowed_updates":["message"]}'
+```
+
+#### 2.9 Run the API with pm2
 
 ```bash
 sudo npm install -g pm2
@@ -780,7 +836,7 @@ pm2 logs opennote-api
 curl http://127.0.0.1:4000/api/health
 ```
 
-#### 2.9 nginx reverse proxy
+#### 2.10 nginx reverse proxy
 
 `/etc/nginx/conf.d/opennote-api.conf`:
 
@@ -940,6 +996,19 @@ Then open the emailed link, confirm it lands on the Amplify `/verify-email` page
 
 The smoke test registers a temporary account, asserts that login is blocked with 403, and resends the verification link. In development it follows `devVerifyUrl` to complete verification; in production the link only exists in the email, so the authenticated checks continue with the seeded student.
 
+Notifications (after Resend and/or Telegram are configured):
+
+```bash
+TOKEN=$(curl -s -X POST https://opennote-abdul.duckdns.org/api/auth/login \
+  -H 'Content-Type: application/json' \
+  -d '{"email":"zara@opennote.app","password":"Student1234!"}' | sed -n 's/.*"token":"\([^"]*\)".*/\1/p')
+
+curl -s https://opennote-abdul.duckdns.org/api/notifications/settings \
+  -H "Authorization: Bearer $TOKEN"
+```
+
+Then open **Profile → Notifications**, connect Telegram if enabled, publish a note from another account, and check the API logs for `[notify] note …`. The email recipient must be allowed by Resend; with the sandbox sender that is only the Resend account owner.
+
 ---
 
 ### Current production inventory
@@ -958,6 +1027,7 @@ The smoke test registers a temporary account, asserts that login is blocked with
 | Uploads | `/home/ec2-user/open-note/backend/uploads` |
 | Database | MariaDB 10.11.19, database `opennote`, user `opennote` |
 | Email delivery | Resend, sender `OpenNote <onboarding@resend.dev>` (sandbox; only the Resend account owner can receive until a domain is verified) |
+| Notifications | Email on by default; Telegram opt-in via a bot deep link; publish events are sent in the background |
 | Process manager | pm2 7.1.2, unit `pm2-ec2-user.service` |
 | Certificate | Let's Encrypt, expires 2027-02-20, auto-renew enabled |
 | Runtime versions | Node 20.20.2, nginx 1.30.7, certbot 2.6.0 |
@@ -1088,6 +1158,7 @@ Uploads grow with usage; plan for S3/EFS before hosting many large notes.
 - Rotate `JWT_SECRET`: edit `backend/.env`, `pm2 restart opennote-api --update-env`. **All users are signed out.**
 - Rotate the DB password: `ALTER USER` in MariaDB, update `.env`, restart pm2.
 - Rotate `RESEND_API_KEY`: create a new sending key in Resend, update `.env`, `pm2 restart opennote-api --update-env`, then revoke the old key.
+- Rotate `TELEGRAM_BOT_TOKEN`: use `/revoke` in BotFather, update `.env`, restart pm2. Rotate `TELEGRAM_WEBHOOK_SECRET` at the same time; the webhook is re-registered on startup.
 - Never commit `.env`; it is gitignored and `chmod 600`.
 
 ### Allowed origins
@@ -1169,6 +1240,19 @@ That message comes from `fetch` throwing — it never received an HTTP response.
 | Login still returns 403 after verifying | Different account, or the verification request failed | Check `users.email_verified` for that email; reopen the newest link |
 | Local development cannot send mail | No Resend key (expected) | Use the `devVerifyUrl` returned by the API or printed in the API log |
 
+### Notifications
+
+| Symptom | Cause | Fix |
+| --- | --- | --- |
+| **Connect Telegram** returns 503 | `TELEGRAM_BOT_TOKEN` / `TELEGRAM_BOT_USERNAME` missing | Add both to `.env`, restart with `--update-env` |
+| Telegram says the link is invalid or expired | Link is older than 15 minutes, already used, or replaced | Generate a new link from Profile; wait out the 60-second cooldown |
+| Pressing Start does nothing | Webhook not registered, or `PUBLIC_API_URL` is wrong | Check `getWebhookInfo`; confirm `PUBLIC_API_URL` is the HTTPS API base ending in `/api` |
+| Telegram chat already connected | Chat ID is linked to another account | Disconnect it from the other account first |
+| Telegram message never arrives | Telegram toggle off, chat disconnected, or bot blocked | Reconnect in Profile, enable the toggle, and send `/start` to the bot |
+| Email notification never arrives | Email toggle off, or Resend sandbox only allows the account owner | Enable email in Profile; verify a sending domain and update `MAIL_FROM` |
+| `[notify]` log shows failures | Provider rejected the address/message | The publish still succeeds; fix Resend/Telegram configuration and retry with a new post |
+| Note/announcement publish is slow | Delivery is backgrounded, but a slow provider can delay logs | Check `[notify]`/`[mail]`/`[telegram]` lines; publishing itself should return immediately |
+
 ### Uploads and proxying
 
 | Symptom | Cause | Fix |
@@ -1205,6 +1289,10 @@ That message comes from `fetch` throwing — it never received an HTTP response.
 - [x] Login is blocked with **403** until the email address is verified
 - [x] Resend responses do not reveal whether an account exists, and resends are rate-limited per account
 - [x] `RESEND_API_KEY` lives only in `backend/.env` (never in the frontend bundle or git)
+- [x] Telegram bot token and webhook secret live only in `backend/.env`; webhook calls must present the secret header
+- [x] Telegram connection codes are single-use, expire after 15 minutes, and are stored only as SHA-256 hashes
+- [x] Notifications go only to verified email addresses and to chats the user explicitly connected; both channels can be paused
+- [x] Telegram chat IDs are never returned by the API, and one chat can only link to one account
 - [x] Uploads validated by MIME type, extension and size
 - [ ] Replace `launch-wizard-1` with a named security group
 - [ ] Add rate limiting on `/api/auth/login`
@@ -1236,6 +1324,8 @@ A `t3.small` upgrade adds roughly $7/month.
 - **No automated backups yet.** Add the cron script and EBS snapshots.
 - **1 GB RAM / 8 GB disk.** Swap is enabled, but large PDF uploads and heavy builds will be slow. `t3.small` + 25 GB is the recommended baseline.
 - **Email deliverability depends on Resend.** Production requires a verified sending domain; the shared `onboarding@resend.dev` sender only reaches the Resend account owner. Verification mail can still land in spam, so users are told to check that folder.
+- **Notifications are best-effort.** Delivery runs after the publish response with no retry queue or outbox; a provider outage or process restart can drop individual messages. Add a durable queue before relying on notifications for critical updates.
+- **Telegram requires a bot.** The administrator must create a bot with @BotFather and keep the webhook reachable over public HTTPS. Users without Telegram still receive email.
 - **No rate limiting** on auth endpoints (verification resends have a per-account 60-second cooldown, but login does not).
 - **No moderation queue.** Notes publish immediately; `notes.status` already supports `published`/`hidden`.
 - **Latency.** The instance is in Stockholm; clients in West Africa see 0.2–1 s round trips (occasionally worse on mobile networks). A closer region would help.

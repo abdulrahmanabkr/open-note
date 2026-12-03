@@ -3,6 +3,7 @@ import type { ResultSetHeader, RowDataPacket } from 'mysql2';
 import { z } from 'zod';
 import { ANNOUNCEMENT_CATEGORY_VALUES, ANNOUNCEMENT_CATEGORIES } from '../lib/constants';
 import { ApiError, asyncHandler, getPagination, isNumericId, paginationMeta } from '../lib/http';
+import { notifyNewAnnouncement } from '../lib/notifications';
 import { optionalAuth, requireAdmin, requireAuth } from '../middleware/auth';
 import { pool } from '../db/pool';
 
@@ -121,6 +122,7 @@ announcementsRouter.post(
 
     const [rows] = await pool.execute<AnnouncementRow[]>(`${SELECT} WHERE a.id = ?`, [result.insertId]);
     res.status(201).json({ announcement: mapAnnouncement(rows[0]) });
+    void notifyNewAnnouncement(result.insertId);
   }),
 );
 

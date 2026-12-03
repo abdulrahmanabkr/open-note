@@ -37,6 +37,21 @@ async function columnDataType(connection: Connection, table: string, column: str
   return rows[0]?.DATA_TYPE?.toLowerCase() ?? null;
 }
 
+async function addUniqueIndex(
+  connection: Connection,
+  table: string,
+  index: string,
+  definition: string,
+): Promise<void> {
+  try {
+    await connection.query(`ALTER TABLE \`${table}\` ADD UNIQUE INDEX \`${index}\` (${definition})`);
+    console.log(`[db] added unique index ${table}.${index}`);
+  } catch (error) {
+    // ER_DUP_KEYNAME means the index is already there — nothing to do.
+    if ((error as { code?: string }).code !== 'ER_DUP_KEYNAME') throw error;
+  }
+}
+
 async function applyMigrations(connection: Connection): Promise<void> {
   await addColumn(connection, 'users', 'avatar_path', 'VARCHAR(255) NULL AFTER bio');
 
@@ -59,6 +74,16 @@ async function applyMigrations(connection: Connection): Promise<void> {
     'email_verification_sent_at',
     'BIGINT UNSIGNED NULL AFTER email_verification_expires',
   );
+
+  await addColumn(connection, 'users', 'notify_email', 'TINYINT(1) NOT NULL DEFAULT 1 AFTER email_verification_sent_at');
+  await addColumn(connection, 'users', 'notify_telegram', 'TINYINT(1) NOT NULL DEFAULT 1 AFTER notify_email');
+  await addColumn(connection, 'users', 'telegram_chat_id', 'BIGINT NULL AFTER notify_telegram');
+  await addColumn(connection, 'users', 'telegram_username', 'VARCHAR(64) NULL AFTER telegram_chat_id');
+  await addColumn(connection, 'users', 'telegram_link_token', 'VARCHAR(64) NULL AFTER telegram_username');
+  await addColumn(connection, 'users', 'telegram_link_expires', 'BIGINT UNSIGNED NULL AFTER telegram_link_token');
+  await addColumn(connection, 'users', 'telegram_link_sent_at', 'BIGINT UNSIGNED NULL AFTER telegram_link_expires');
+  await addColumn(connection, 'users', 'telegram_linked_at', 'BIGINT UNSIGNED NULL AFTER telegram_link_sent_at');
+  await addUniqueIndex(connection, 'users', 'uq_users_telegram_chat', '`telegram_chat_id`');
 
   // Verification timestamps are stored as Unix seconds so expiry and resend
   // cooldowns are immune to MySQL/Node timezone differences. Early development
