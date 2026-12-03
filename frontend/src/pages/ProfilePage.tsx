@@ -29,6 +29,7 @@ export function ProfilePage() {
   const avatarInputRef = useRef<HTMLInputElement>(null);
   const [notifications, setNotifications] = useState<NotificationSettings | null>(null);
   const [notificationsError, setNotificationsError] = useState<string | null>(null);
+  const [notificationsReload, setNotificationsReload] = useState(0);
   const [notificationsSaving, setNotificationsSaving] = useState(false);
   const [telegramLink, setTelegramLink] = useState<string | null>(null);
   const [telegramBusy, setTelegramBusy] = useState(false);
@@ -38,11 +39,12 @@ export function ProfilePage() {
   }, []);
 
   useEffect(() => {
+    setNotificationsError(null);
     api
       .get<NotificationSettings>('/notifications/settings')
       .then(setNotifications)
       .catch(() => setNotificationsError('Could not load your notification settings.'));
-  }, []);
+  }, [notificationsReload]);
 
   // After the user opens the Telegram link, poll until the bot webhook links
   // the chat. Stop as soon as it is connected or the page is left.
@@ -197,12 +199,15 @@ export function ProfilePage() {
 
   return (
     <section className="container page-section">
-      <div className="page-head">
+      <div className="page-head page-head--split">
         <div>
           <span className="eyebrow">Account</span>
           <h1>Your profile</h1>
           <p>These details are attached to every note you publish, so keep them accurate.</p>
         </div>
+        <a href="#notifications" className="btn btn--soft btn--sm">
+          🔔 Notification settings
+        </a>
       </div>
 
       <div className="profile-layout">
@@ -369,7 +374,18 @@ export function ProfilePage() {
               </div>
             </div>
 
-            {notificationsError ? <ErrorNotice message={notificationsError} /> : null}
+            {notificationsError ? (
+              <div className="notification-error">
+                <ErrorNotice message={notificationsError} />
+                <button
+                  type="button"
+                  className="btn btn--soft btn--sm"
+                  onClick={() => setNotificationsReload((count) => count + 1)}
+                >
+                  Try again
+                </button>
+              </div>
+            ) : null}
 
             {notifications ? (
               <div className="notification-settings">
@@ -440,7 +456,7 @@ export function ProfilePage() {
                   ) : null}
                 </div>
               </div>
-            ) : (
+            ) : notificationsError ? null : (
               <p className="muted">Loading notification settings…</p>
             )}
           </div>

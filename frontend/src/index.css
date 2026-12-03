@@ -3465,10 +3465,23 @@ ul {
   gap: 24px;
 }
 
+/* Leave room for the sticky header when jumping to the notifications panel. */
+#notifications {
+  scroll-margin-top: 96px;
+}
+
 .notification-settings {
   display: flex;
   flex-direction: column;
   gap: 12px;
+}
+
+.notification-error {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  margin-bottom: 14px;
 }
 
 .notification-row {
