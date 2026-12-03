@@ -1028,6 +1028,7 @@ Then open **Profile → Notifications**, connect Telegram if enabled, publish a 
 | Database | MariaDB 10.11.19, database `opennote`, user `opennote` |
 | Email delivery | Resend, sender `OpenNote <onboarding@resend.dev>` (sandbox; only the Resend account owner can receive until a domain is verified) |
 | Notifications | Email on by default; Telegram opt-in via a bot deep link; publish events are sent in the background |
+| Telegram bot | `@opennotebot`, webhook `https://opennote-abdul.duckdns.org/api/telegram/webhook` |
 | Process manager | pm2 7.1.2, unit `pm2-ec2-user.service` |
 | Certificate | Let's Encrypt, expires 2027-02-20, auto-renew enabled |
 | Runtime versions | Node 20.20.2, nginx 1.30.7, certbot 2.6.0 |
