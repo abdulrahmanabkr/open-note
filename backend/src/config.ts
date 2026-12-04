@@ -32,6 +32,12 @@ export const config = {
     botUsername: (process.env.TELEGRAM_BOT_USERNAME ?? '').replace(/^@/, ''),
     webhookSecret: process.env.TELEGRAM_WEBHOOK_SECRET ?? '',
   },
+  turnstile: {
+    // Both values are required before the API enforces challenges. The site key
+    // is public and served to the browser through GET /api/config.
+    siteKey: (process.env.TURNSTILE_SITE_KEY ?? '').trim(),
+    secretKey: (process.env.TURNSTILE_SECRET_KEY ?? '').trim(),
+  },
   // Externally reachable API base (including /api), used to register the
   // Telegram webhook. Local development usually leaves this at the default.
   publicApiUrl: (process.env.PUBLIC_API_URL ?? 'http://localhost:4000/api').replace(/\/$/, ''),

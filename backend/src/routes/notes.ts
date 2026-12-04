@@ -8,11 +8,27 @@ import { pool } from '../db/pool';
 import { LEVELS, NOTE_TYPE_VALUES, NOTE_TYPES } from '../lib/constants';
 import { ApiError, asyncHandler, getPagination, isNumericId, paginationMeta } from '../lib/http';
 import { notifyNewNote } from '../lib/notifications';
+import { rateLimit } from '../lib/rate-limit';
 import { optionalId } from '../lib/schemas';
+import { assertTurnstile } from '../lib/turnstile';
 import { optionalAuth, requireAuth } from '../middleware/auth';
 import { deleteUpload, normalizeNoteUploads, uploadNoteImages } from '../middleware/upload';
 
 export const notesRouter = Router();
+
+const noteWriteLimiter = rateLimit({
+  name: 'note-write',
+  windowMs: 60 * 60 * 1000,
+  max: 40,
+  message: 'You have published a lot of notes in a short time. Please wait a little and try again.',
+});
+
+const bookmarkLimiter = rateLimit({
+  name: 'bookmark-write',
+  windowMs: 60 * 60 * 1000,
+  max: 120,
+  message: 'Too many bookmark changes. Please wait a little and try again.',
+});
 
 interface NoteRow extends RowDataPacket {
   id: number;
@@ -317,12 +333,14 @@ notesRouter.get(
 notesRouter.post(
   '/',
   requireAuth,
+  noteWriteLimiter,
   uploadNoteImages,
   normalizeNoteUploads,
   asyncHandler(async (req, res) => {
     const files = filesOf(req);
 
     try {
+      await assertTurnstile(req, 'note_publish');
       const input = noteBodySchema.parse(req.body);
       if (files.length === 0) {
         throw new ApiError(422, 'Add at least one image of the note.', {
@@ -382,6 +400,7 @@ notesRouter.post(
 notesRouter.patch(
   '/:id',
   requireAuth,
+  noteWriteLimiter,
   uploadNoteImages,
   normalizeNoteUploads,
   asyncHandler(async (req, res) => {
@@ -389,6 +408,7 @@ notesRouter.patch(
     const id = Number(req.params.id);
 
     try {
+      await assertTurnstile(req, 'note_update');
       if (!isNumericId(req.params.id)) throw new ApiError(404, 'Note not found.');
       const [noteRows] = await pool.execute<Array<RowDataPacket & { publisher_id: number }>>(
         'SELECT publisher_id FROM notes WHERE id = ? LIMIT 1',
@@ -502,6 +522,7 @@ function levelValue(level: unknown): string | undefined {
 notesRouter.delete(
   '/:id',
   requireAuth,
+  noteWriteLimiter,
   asyncHandler(async (req, res) => {
     if (!isNumericId(req.params.id)) throw new ApiError(404, 'Note not found.');
     const id = Number(req.params.id);
@@ -532,6 +553,7 @@ notesRouter.delete(
 notesRouter.delete(
   '/:id/images/:imageId',
   requireAuth,
+  noteWriteLimiter,
   asyncHandler(async (req, res) => {
     const noteId = Number(req.params.id);
     const imageId = Number(req.params.imageId);
@@ -606,6 +628,7 @@ notesRouter.get(
 notesRouter.post(
   '/:id/bookmark',
   requireAuth,
+  bookmarkLimiter,
   asyncHandler(async (req, res) => {
     const id = Number(req.params.id);
     if (!isNumericId(req.params.id)) throw new ApiError(404, 'Note not found.');
@@ -621,6 +644,7 @@ notesRouter.post(
 notesRouter.delete(
   '/:id/bookmark',
   requireAuth,
+  bookmarkLimiter,
   asyncHandler(async (req, res) => {
     const id = Number(req.params.id);
     if (!isNumericId(req.params.id)) throw new ApiError(404, 'Note not found.');

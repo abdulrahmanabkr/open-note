@@ -48,6 +48,12 @@ function pageForm(extra = {}) {
 const health = await call('/health');
 check('health endpoint', health.status === 200 && health.data?.status === 'ok');
 
+const config = await call('/config');
+check(
+  'public config exposes Turnstile state',
+  config.status === 200 && typeof config.data?.turnstile?.enabled === 'boolean',
+);
+
 const login = await call('/auth/login', {
   method: 'POST',
   body: { email: 'zara@opennote.app', password: 'Student1234!' },

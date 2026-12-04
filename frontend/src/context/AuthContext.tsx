@@ -37,8 +37,8 @@ interface AuthContextValue {
   loading: boolean;
   isAuthenticated: boolean;
   isAdmin: boolean;
-  login: (email: string, password: string) => Promise<User>;
-  register: (input: RegisterInput) => Promise<RegisterResult>;
+  login: (email: string, password: string, turnstileToken?: string) => Promise<User>;
+  register: (input: RegisterInput, turnstileToken?: string) => Promise<RegisterResult>;
   verifyEmail: (token: string) => Promise<User>;
   resendVerification: (email: string) => Promise<ResendResult>;
   logout: () => void;
@@ -83,17 +83,24 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => window.removeEventListener('opennote:unauthorized', handleUnauthorized);
   }, []);
 
-  const login = useCallback(async (email: string, password: string) => {
-    const data = await api.post<{ token: string; user: User }>('/auth/login', { email, password });
+  const login = useCallback(async (email: string, password: string, turnstileToken?: string) => {
+    const data = await api.post<{ token: string; user: User }>('/auth/login', {
+      email,
+      password,
+      ...(turnstileToken ? { turnstileToken } : {}),
+    });
     tokenStore.set(data.token);
     setUser(data.user);
     return data.user;
   }, []);
 
-  const register = useCallback(async (input: RegisterInput) => {
+  const register = useCallback(async (input: RegisterInput, turnstileToken?: string) => {
     // Registration no longer signs the user in: they must confirm their email
     // address first, so no token is returned or stored here.
-    return api.post<RegisterResult>('/auth/register', input);
+    return api.post<RegisterResult>('/auth/register', {
+      ...input,
+      ...(turnstileToken ? { turnstileToken } : {}),
+    });
   }, []);
 
   const verifyEmail = useCallback(async (token: string) => {

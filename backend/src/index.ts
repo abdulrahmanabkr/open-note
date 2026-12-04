@@ -9,6 +9,7 @@ import { config } from './config';
 import { assertDatabaseConnection } from './db/pool';
 import { errorHandler } from './lib/http';
 import { setTelegramWebhook } from './lib/telegram';
+import { isTurnstileEnabled } from './lib/turnstile';
 import { requireAuth } from './middleware/auth';
 import { adminRouter } from './routes/admin';
 import { announcementsRouter } from './routes/announcements';
@@ -69,6 +70,21 @@ app.use(
 
 app.get('/api/health', (_req, res) => {
   res.json({ status: 'ok', service: 'opennote-api', time: new Date().toISOString() });
+});
+
+/**
+ * Public runtime configuration. The browser uses this to decide whether to show
+ * the Turnstile widget, so enabling protection does not require a frontend
+ * rebuild.
+ */
+app.get('/api/config', (_req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  res.json({
+    turnstile: {
+      enabled: isTurnstileEnabled(),
+      siteKey: config.turnstile.siteKey,
+    },
+  });
 });
 
 app.use('/api/auth', authRouter);

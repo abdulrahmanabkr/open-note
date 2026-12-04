@@ -4,6 +4,7 @@ import { ApiError } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import { BookIcon, CheckIcon, SearchIcon, UploadIcon } from '../components/Icons';
+import { TurnstileField } from '../components/Turnstile';
 import { safeNextPath } from '../lib/format';
 
 const DEMO_ACCOUNTS = [
@@ -30,6 +31,8 @@ export function LoginPage() {
   const [submitting, setSubmitting] = useState(false);
   const [needsVerification, setNeedsVerification] = useState(false);
   const [resendState, setResendState] = useState<'idle' | 'sending' | 'sent'>('idle');
+  const [turnstileToken, setTurnstileToken] = useState('');
+  const [turnstileReset, setTurnstileReset] = useState(0);
 
   if (user) {
     return <Navigate to={next} replace />;
@@ -42,10 +45,12 @@ export function LoginPage() {
     setNeedsVerification(false);
     setResendState('idle');
     try {
-      await login(email, password);
+      await login(email, password, turnstileToken);
       notify('Welcome back to OpenNote.');
       navigate(next, { replace: true });
     } catch (err) {
+      setTurnstileToken('');
+      setTurnstileReset((count) => count + 1);
       if (err instanceof ApiError && err.status === 403) {
         setNeedsVerification(true);
       }
@@ -174,6 +179,8 @@ export function LoginPage() {
                 required
               />
             </label>
+
+            <TurnstileField action="login" onToken={setTurnstileToken} resetSignal={turnstileReset} />
 
             <button type="submit" className="btn btn--primary btn--block" disabled={submitting}>
               {submitting ? 'Signing in…' : 'Log in'}

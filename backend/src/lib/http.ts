@@ -49,6 +49,17 @@ export function isNumericId(value: unknown): boolean {
   return typeof value === 'string' && /^\d+$/.test(value);
 }
 
+/**
+ * True for direct loopback requests. Requests that arrive through a proxy carry
+ * `X-Forwarded-For`, so they are treated as remote even if they reach us from
+ * localhost. Used to let local smoke tests bypass bot protection.
+ */
+export function isLocalRequest(req: Request): boolean {
+  if (req.headers['x-forwarded-for']) return false;
+  const address = req.socket.remoteAddress ?? req.ip ?? '';
+  return address === '127.0.0.1' || address === '::1' || address === '::ffff:127.0.0.1';
+}
+
 export function toInt(value: unknown, fallback: number | null = null): number | null {
   if (value === undefined || value === null || value === '') return fallback;
   const parsed = Number(value);

@@ -5,6 +5,7 @@ import type { Course, Note, NoteImage, Taxonomy } from '../api/types';
 import { Avatar } from '../components/Avatar';
 import { ErrorNotice } from '../components/ErrorNotice';
 import { BookIcon, CheckIcon, CloseIcon, NoteIcon, PlusIcon, TrashIcon, UploadIcon } from '../components/Icons';
+import { TurnstileField } from '../components/Turnstile';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import { formatDate, levelLabel } from '../lib/format';
@@ -69,6 +70,8 @@ export function CreateNotePage() {
   const [error, setError] = useState<string | null>(null);
   const [errors, setErrors] = useState<Record<string, string | undefined>>({});
   const [submitting, setSubmitting] = useState(false);
+  const [turnstileToken, setTurnstileToken] = useState('');
+  const [turnstileReset, setTurnstileReset] = useState(0);
 
   const [form, setForm] = useState({
     title: '',
@@ -250,6 +253,7 @@ export function CreateNotePage() {
     if (form.courseCode.trim()) data.append('courseCode', form.courseCode.trim());
     if (form.academicSession.trim()) data.append('academicSession', form.academicSession.trim());
     data.append('noteType', form.noteType);
+    data.append('turnstileToken', turnstileToken);
     draftImages.forEach((image) => data.append('images', image.file));
 
     setSubmitting(true);
@@ -267,6 +271,8 @@ export function CreateNotePage() {
       });
       navigate(`/notes/${result.note.id}`);
     } catch (err) {
+      setTurnstileToken('');
+      setTurnstileReset((count) => count + 1);
       if (err instanceof ApiError) {
         setError(err.message);
         if (err.details) {
@@ -578,6 +584,12 @@ export function CreateNotePage() {
               </div>
             ) : null}
           </section>
+
+          <TurnstileField
+            action={isEdit ? 'note_update' : 'note_publish'}
+            onToken={setTurnstileToken}
+            resetSignal={turnstileReset}
+          />
 
           <div className="post-actions">
             <Link to={isEdit && id ? `/notes/${id}` : '/dashboard'} className="btn btn--ghost">

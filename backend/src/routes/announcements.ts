@@ -4,10 +4,19 @@ import { z } from 'zod';
 import { ANNOUNCEMENT_CATEGORY_VALUES, ANNOUNCEMENT_CATEGORIES } from '../lib/constants';
 import { ApiError, asyncHandler, getPagination, isNumericId, paginationMeta } from '../lib/http';
 import { notifyNewAnnouncement } from '../lib/notifications';
+import { rateLimit } from '../lib/rate-limit';
+import { assertTurnstile } from '../lib/turnstile';
 import { optionalAuth, requireAdmin, requireAuth } from '../middleware/auth';
 import { pool } from '../db/pool';
 
 export const announcementsRouter = Router();
+
+const announcementWriteLimiter = rateLimit({
+  name: 'announcement-write',
+  windowMs: 60 * 60 * 1000,
+  max: 60,
+  message: 'Too many announcement changes. Please wait a little and try again.',
+});
 
 interface AnnouncementRow extends RowDataPacket {
   id: number;
@@ -112,7 +121,9 @@ announcementsRouter.post(
   '/',
   requireAuth,
   requireAdmin,
+  announcementWriteLimiter,
   asyncHandler(async (req, res) => {
+    await assertTurnstile(req, 'announcement_publish');
     const input = announcementSchema.parse(req.body);
     const [result] = await pool.execute<ResultSetHeader>(
       `INSERT INTO announcements (author_id, title, body, category, is_pinned)
@@ -131,7 +142,9 @@ announcementsRouter.patch(
   '/:id',
   requireAuth,
   requireAdmin,
+  announcementWriteLimiter,
   asyncHandler(async (req, res) => {
+    await assertTurnstile(req, 'announcement_update');
     if (!isNumericId(req.params.id)) throw new ApiError(404, 'Update not found.');
     const id = Number(req.params.id);
     const input = announcementSchema.partial().parse(req.body);
@@ -173,6 +186,7 @@ announcementsRouter.delete(
   '/:id',
   requireAuth,
   requireAdmin,
+  announcementWriteLimiter,
   asyncHandler(async (req, res) => {
     if (!isNumericId(req.params.id)) throw new ApiError(404, 'Update not found.');
     const [result] = await pool.execute<ResultSetHeader>('DELETE FROM announcements WHERE id = ?', [

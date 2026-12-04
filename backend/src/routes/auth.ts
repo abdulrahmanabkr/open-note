@@ -15,12 +15,56 @@ import {
   verifyEmailSchema,
 } from '../lib/schemas';
 import { findUserById, findUserWithPassword, mapUser } from '../lib/users';
+import { rateLimit } from '../lib/rate-limit';
+import { assertTurnstile } from '../lib/turnstile';
 import { requireAuth } from '../middleware/auth';
 import { deleteUpload, uploadAvatar } from '../middleware/upload';
 
 export const authRouter = Router();
 
 const SALT_ROUNDS = 10;
+
+const registerLimiter = rateLimit({
+  name: 'register',
+  windowMs: 60 * 60 * 1000,
+  max: 10,
+  message: 'Too many sign-up attempts from this network. Please try again later.',
+});
+
+const loginLimiter = rateLimit({
+  name: 'login',
+  windowMs: 15 * 60 * 1000,
+  max: 30,
+  message: 'Too many sign-in attempts from this network. Please wait a few minutes and try again.',
+});
+
+const verificationLimiter = rateLimit({
+  name: 'verification',
+  windowMs: 60 * 60 * 1000,
+  max: 60,
+  message: 'Too many verification attempts. Please try again later.',
+});
+
+const resendLimiter = rateLimit({
+  name: 'resend-verification',
+  windowMs: 60 * 60 * 1000,
+  max: 10,
+  message: 'Too many verification emails requested. Please try again later.',
+});
+
+const profileLimiter = rateLimit({
+  name: 'profile-write',
+  windowMs: 60 * 60 * 1000,
+  max: 60,
+  message: 'Too many profile changes. Please try again later.',
+});
+
+const avatarLimiter = rateLimit({
+  name: 'avatar-write',
+  windowMs: 60 * 60 * 1000,
+  max: 20,
+  message: 'Too many photo uploads. Please try again later.',
+});
 
 async function assertDepartmentBelongsToSchool(schoolId: number, departmentId: number): Promise<void> {
   const [rows] = await pool.execute<RowDataPacket[]>(
@@ -36,7 +80,9 @@ async function assertDepartmentBelongsToSchool(schoolId: number, departmentId: n
 
 authRouter.post(
   '/register',
+  registerLimiter,
   asyncHandler(async (req, res) => {
+    await assertTurnstile(req, 'register');
     const input = registerSchema.parse(req.body);
 
     const [existing] = await pool.execute<RowDataPacket[]>(
@@ -93,7 +139,9 @@ authRouter.post(
 
 authRouter.post(
   '/login',
+  loginLimiter,
   asyncHandler(async (req, res) => {
+    await assertTurnstile(req, 'login');
     const input = loginSchema.parse(req.body);
     const row = await findUserWithPassword(input.email);
 
@@ -120,6 +168,7 @@ authRouter.post(
 /** Confirms an email address and signs the user in. */
 authRouter.post(
   '/verify-email',
+  verificationLimiter,
   asyncHandler(async (req, res) => {
     const input = verifyEmailSchema.parse(req.body);
     const tokenHash = hashVerificationToken(input.token);
@@ -158,6 +207,7 @@ authRouter.post(
 /** Sends a fresh verification link. The response never reveals whether the account exists. */
 authRouter.post(
   '/resend-verification',
+  resendLimiter,
   asyncHandler(async (req, res) => {
     const input = resendVerificationSchema.parse(req.body);
     const row = await findUserWithPassword(input.email);
@@ -203,6 +253,7 @@ authRouter.get(
 authRouter.patch(
   '/me',
   requireAuth,
+  profileLimiter,
   asyncHandler(async (req, res) => {
     const input = updateProfileSchema.parse(req.body);
     const current = await findUserById(req.user!.id);
@@ -239,6 +290,7 @@ authRouter.patch(
 authRouter.post(
   '/me/avatar',
   requireAuth,
+  avatarLimiter,
   uploadAvatar,
   asyncHandler(async (req, res) => {
     if (!req.file) throw new ApiError(400, 'Choose an image to upload.');
@@ -270,6 +322,7 @@ authRouter.post(
 authRouter.delete(
   '/me/avatar',
   requireAuth,
+  avatarLimiter,
   asyncHandler(async (req, res) => {
     const current = await findUserById(req.user!.id);
     if (!current) throw new ApiError(404, 'Account not found.');

@@ -5,6 +5,7 @@ import type { AdminStats, Announcement, Paginated, Role, User } from '../api/typ
 import { Avatar } from '../components/Avatar';
 import { EmptyState } from '../components/EmptyState';
 import { ErrorNotice } from '../components/ErrorNotice';
+import { TurnstileField } from '../components/Turnstile';
 import {
   BookIcon,
   DownloadIcon,
@@ -52,6 +53,8 @@ export function AdminPage() {
   const [form, setForm] = useState<typeof EMPTY_FORM & { id: number | null }>({ ...EMPTY_FORM, id: null });
   const [savingAnnouncement, setSavingAnnouncement] = useState(false);
   const [announcementFormError, setAnnouncementFormError] = useState<string | null>(null);
+  const [turnstileToken, setTurnstileToken] = useState('');
+  const [turnstileReset, setTurnstileReset] = useState(0);
 
   const [userQuery, setUserQuery] = useState('');
   const [userRole, setUserRole] = useState('');
@@ -144,6 +147,8 @@ export function AdminPage() {
   const resetForm = () => {
     setForm({ ...EMPTY_FORM, id: null });
     setAnnouncementFormError(null);
+    setTurnstileToken('');
+    setTurnstileReset((count) => count + 1);
   };
 
   const submitAnnouncement = async (event: FormEvent) => {
@@ -162,6 +167,7 @@ export function AdminPage() {
           body: form.body.trim(),
           category: form.category,
           isPinned: form.isPinned,
+          turnstileToken,
         });
         notify('Update saved.');
       } else {
@@ -170,12 +176,15 @@ export function AdminPage() {
           body: form.body.trim(),
           category: form.category,
           isPinned: form.isPinned,
+          turnstileToken,
         });
         notify('Update published to the noticeboard.');
       }
       resetForm();
       refresh();
     } catch (err) {
+      setTurnstileToken('');
+      setTurnstileReset((count) => count + 1);
       setAnnouncementFormError(err instanceof ApiError ? err.message : 'Could not publish that update.');
     } finally {
       setSavingAnnouncement(false);
@@ -384,6 +393,12 @@ export function AdminPage() {
                   <PinIcon size={15} /> Pin to the top of the noticeboard
                 </span>
               </label>
+
+              <TurnstileField
+                action={form.id ? 'announcement_update' : 'announcement_publish'}
+                onToken={setTurnstileToken}
+                resetSignal={turnstileReset}
+              />
 
               <div className="post-actions">
                 {form.id ? (

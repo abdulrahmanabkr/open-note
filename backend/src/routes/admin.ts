@@ -2,11 +2,19 @@ import { Router } from 'express';
 import type { ResultSetHeader, RowDataPacket } from 'mysql2';
 import { z } from 'zod';
 import { ApiError, asyncHandler, getPagination, isNumericId, paginationMeta } from '../lib/http';
+import { rateLimit } from '../lib/rate-limit';
 import { requireAuth, requireRole } from '../middleware/auth';
 import { pool } from '../db/pool';
 import { mapUser, USER_SELECT, type UserRow } from '../lib/users';
 
 export const adminRouter = Router();
+
+const adminWriteLimiter = rateLimit({
+  name: 'admin-write',
+  windowMs: 60 * 60 * 1000,
+  max: 60,
+  message: 'Too many administrative changes. Please wait a little and try again.',
+});
 
 adminRouter.use(requireAuth, requireRole('admin', 'superadmin'));
 
@@ -94,6 +102,7 @@ adminRouter.get(
 adminRouter.patch(
   '/users/:id/role',
   requireRole('superadmin'),
+  adminWriteLimiter,
   asyncHandler(async (req, res) => {
     if (!isNumericId(req.params.id)) throw new ApiError(404, 'User not found.');
     const id = Number(req.params.id);
@@ -118,6 +127,7 @@ adminRouter.patch(
 adminRouter.delete(
   '/users/:id',
   requireRole('superadmin'),
+  adminWriteLimiter,
   asyncHandler(async (req, res) => {
     if (!isNumericId(req.params.id)) throw new ApiError(404, 'User not found.');
     const id = Number(req.params.id);

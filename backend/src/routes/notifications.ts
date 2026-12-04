@@ -5,9 +5,17 @@ import { config } from '../config';
 import { pool } from '../db/pool';
 import { createTelegramLinkToken, isTelegramConfigured } from '../lib/telegram';
 import { ApiError, asyncHandler } from '../lib/http';
+import { rateLimit } from '../lib/rate-limit';
 import { requireAuth } from '../middleware/auth';
 
 export const notificationsRouter = Router();
+
+const notificationsWriteLimiter = rateLimit({
+  name: 'notifications-write',
+  windowMs: 60 * 60 * 1000,
+  max: 60,
+  message: 'Too many notification changes. Please wait a little and try again.',
+});
 
 interface SettingsRow extends RowDataPacket {
   email_verified: number;
@@ -63,6 +71,7 @@ notificationsRouter.get(
 notificationsRouter.patch(
   '/settings',
   requireAuth,
+  notificationsWriteLimiter,
   asyncHandler(async (req, res) => {
     const input = settingsSchema.parse(req.body);
     const updates: string[] = [];
@@ -92,6 +101,7 @@ notificationsRouter.patch(
 notificationsRouter.post(
   '/telegram/link',
   requireAuth,
+  notificationsWriteLimiter,
   asyncHandler(async (req, res) => {
     if (!isTelegramConfigured()) {
       throw new ApiError(503, 'Telegram notifications are not configured yet. Ask the administrator to connect a bot.');
@@ -130,6 +140,7 @@ notificationsRouter.post(
 notificationsRouter.delete(
   '/telegram',
   requireAuth,
+  notificationsWriteLimiter,
   asyncHandler(async (req, res) => {
     await pool.execute(
       `UPDATE users

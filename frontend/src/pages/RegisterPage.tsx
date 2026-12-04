@@ -3,6 +3,7 @@ import { Link, Navigate, useSearchParams } from 'react-router-dom';
 import { ApiError, api } from '../api/client';
 import type { Taxonomy } from '../api/types';
 import { CheckIcon, SearchIcon, UploadIcon, UsersIcon } from '../components/Icons';
+import { TurnstileField } from '../components/Turnstile';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import { levelLabel, safeNextPath } from '../lib/format';
@@ -38,6 +39,8 @@ export function RegisterPage() {
   } | null>(null);
   const [resending, setResending] = useState(false);
   const [resendNote, setResendNote] = useState<string | null>(null);
+  const [turnstileToken, setTurnstileToken] = useState('');
+  const [turnstileReset, setTurnstileReset] = useState(0);
 
   useEffect(() => {
     api.get<Taxonomy>('/taxonomy').then(setTaxonomy).catch(() => undefined);
@@ -74,15 +77,18 @@ export function RegisterPage() {
     setSubmitting(true);
     setError(null);
     try {
-      const result = await register({
-        fullName: form.fullName.trim(),
-        email: form.email.trim(),
-        password: form.password,
-        schoolId: Number(form.schoolId),
-        departmentId: Number(form.departmentId),
-        level: form.level,
-        matricNo: form.matricNo.trim() || null,
-      });
+      const result = await register(
+        {
+          fullName: form.fullName.trim(),
+          email: form.email.trim(),
+          password: form.password,
+          schoolId: Number(form.schoolId),
+          departmentId: Number(form.departmentId),
+          level: form.level,
+          matricNo: form.matricNo.trim() || null,
+        },
+        turnstileToken,
+      );
       setPending({
         email: form.email.trim(),
         sent: result.verificationSent,
@@ -90,6 +96,8 @@ export function RegisterPage() {
       });
       setResendNote(null);
     } catch (err) {
+      setTurnstileToken('');
+      setTurnstileReset((count) => count + 1);
       if (err instanceof ApiError) {
         setError(err.message);
         if (err.details) setErrors(err.details);
@@ -321,6 +329,8 @@ export function RegisterPage() {
                 />
               </label>
             </div>
+
+            <TurnstileField action="register" onToken={setTurnstileToken} resetSignal={turnstileReset} />
 
             <button type="submit" className="btn btn--primary btn--block" disabled={submitting}>
               {submitting ? 'Creating account…' : 'Create account'}

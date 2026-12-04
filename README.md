@@ -253,6 +253,8 @@ The login screen has buttons that fill the student and admin demo credentials fo
 | `TELEGRAM_BOT_USERNAME` | for Telegram | — | Bot username without `@`, used in the connection link |
 | `TELEGRAM_WEBHOOK_SECRET` | recommended | — | Random string Telegram must send with every webhook call |
 | `PUBLIC_API_URL` | for Telegram | `http://localhost:4000/api` | Public API base including `/api`; the webhook is registered at `${PUBLIC_API_URL}/telegram/webhook` |
+| `TURNSTILE_SITE_KEY` | for bot protection | — | Public Cloudflare Turnstile site key, served to the browser by `GET /api/config` |
+| `TURNSTILE_SECRET_KEY` | for bot protection | — | Secret key used for server-side Turnstile verification; both keys must be set to enable challenges |
 | `TELEGRAM_LINK_COOLDOWN_SECONDS` | no | `60` | Minimum wait between Telegram connection links for one account |
 | `VERIFY_TOKEN_TTL_HOURS` | no | `24` | Lifetime of an email verification link |
 | `VERIFY_RESEND_COOLDOWN_SECONDS` | no | `60` | Minimum wait between verification resends for one account |
@@ -263,6 +265,8 @@ The login screen has buttons that fill the student and admin demo credentials fo
 | `DB_NAME` | yes | `opennote` | Database name |
 
 `config.ts` throws on startup if `NODE_ENV=production` and `JWT_SECRET` is missing. The server file is `chmod 600` and never committed.
+
+Bot protection stays **dormant** unless both `TURNSTILE_SITE_KEY` and `TURNSTILE_SECRET_KEY` are set. This makes rollout safe: the app keeps working while the keys are being created, and removing either key disables enforcement immediately.
 
 ### Frontend (`frontend/.env` or Amplify environment variables)
 
@@ -386,6 +390,69 @@ When a note is published (`POST /api/notes`) or an admin publishes an announceme
 
 > **Resend sandbox:** until a sending domain is verified, Resend only delivers to the address that owns the Resend account. Email notifications to other students will fail with a `403` from Resend until `MAIL_FROM` uses a verified domain.
 
+### Bot protection and rate limits
+
+Cloudflare Turnstile protects the public forms and content writes, and the API applies per-IP rate limits. Both are **dormant until the Turnstile keys are configured**, so the app is never locked out while the widget is being set up.
+
+**Turnstile coverage**
+
+| Form | Action | Token field |
+| --- | --- | --- |
+| Registration | `register` | `turnstileToken` (JSON) |
+| Login | `login` | `turnstileToken` (JSON) |
+| Note create | `note_publish` | `turnstileToken` (multipart) |
+| Note edit | `note_update` | `turnstileToken` (multipart) |
+| Announcement create | `announcement_publish` | `turnstileToken` (JSON) |
+| Announcement edit | `announcement_update` | `turnstileToken` (JSON) |
+
+- `GET /api/config` returns `{ "turnstile": { "enabled": true, "siteKey": "…" } }`. The frontend reads it at runtime, so **enabling protection does not require a frontend rebuild**.
+- The API verifies tokens against `https://challenges.cloudflare.com/turnstile/v0/siteverify`, checks the returned action matches the form, and fails closed with a clear error if Cloudflare cannot be reached.
+- If the widget is enabled but no token is present, the request is rejected with **400** and `details.turnstile`. A failed token also returns **400**; a verification outage returns **503**.
+- The note upload middleware runs before the token check, so rejected note requests still delete any files they received.
+
+**Rate limits**
+
+Limits are fixed-window, keyed by client IP, and stored in memory:
+
+| Scope | Window | Max |
+| --- | --- | --- |
+| Login | 15 minutes | 30 |
+| Registration | 1 hour | 10 |
+| Verification link check | 1 hour | 60 |
+| Resend verification | 1 hour | 10 |
+| Note create/edit | 1 hour | 40 |
+| Announcement create/edit | 1 hour | 60 |
+| Profile edits | 1 hour | 60 |
+| Avatar upload/remove | 1 hour | 20 |
+| Bookmark changes | 1 hour | 120 |
+| Notification settings / Telegram link | 1 hour | 60 |
+| Admin role changes / user deletion | 1 hour | 60 |
+
+- Exceeding a limit returns **429** with `Retry-After`, `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` headers.
+- Limits apply before uploads and database writes, so rejected requests do not save files.
+- Loopback requests **without** `X-Forwarded-For` bypass Turnstile and rate limits. This keeps local smoke tests working; nginx sets the forwarding header in production, and `trust proxy` makes `req.ip` the real client.
+- In-memory counters reset on restart and are not shared between instances. If you ever run more than one API instance, move the limiter to Redis or a shared store.
+
+**Enable Turnstile**
+
+1. Open the [Cloudflare dashboard](https://dash.cloudflare.com/) → **Turnstile** → **Add widget**.
+2. Name it `OpenNote`, add the hostnames `main.d31yx1pzrkrp7o.amplifyapp.com` and `opennote-abdul.duckdns.org` (and `localhost` if you want it in development), and choose **Managed** mode.
+3. Copy the **Site Key** and **Secret Key**.
+4. Add both to `backend/.env`:
+   ```env
+   TURNSTILE_SITE_KEY=0x4AAAA...
+   TURNSTILE_SECRET_KEY=0x4AAAA...
+   ```
+5. Restart the API so the new env is loaded:
+   ```bash
+   pm2 restart opennote-api --update-env
+   ```
+6. Open the app and confirm the widget appears on login/registration and before publishing. `GET /api/config` should now report `"enabled": true`.
+7. To roll back, remove either key and restart; the widget disappears and enforcement stops.
+
+For local development Cloudflare publishes always-pass test keys (`1x00000000000000000000AA` site key and `1x0000000000000000000000000000000AA` secret), which can be used in `backend/.env` without creating a widget.
+
+
 ### Session handling
 - `POST /api/auth/login` returns `{ token, user }`.
 - The token is kept in `localStorage` (`opennote.token`) and restored on load.
@@ -401,7 +468,7 @@ Base URL (production): `https://opennote-abdul.duckdns.org/api`
 Local: `http://localhost:4000/api`
 Authenticated requests use `Authorization: Bearer <jwt>`.
 
-Everything except `POST /auth/register`, `POST /auth/login`, `POST /auth/verify-email`, `POST /auth/resend-verification`, `/taxonomy` and `/telegram/webhook` requires a signed-in user. The webhook authenticates Telegram with `TELEGRAM_WEBHOOK_SECRET` instead of a JWT. The web app mirrors this: only `/login`, `/register` and `/verify-email` are reachable without a session; every other page redirects to the login screen.
+Everything except `POST /auth/register`, `POST /auth/login`, `POST /auth/verify-email`, `POST /auth/resend-verification`, `GET /config`, `/taxonomy` and `/telegram/webhook` requires a signed-in user. The webhook authenticates Telegram with `TELEGRAM_WEBHOOK_SECRET` instead of a JWT. The web app mirrors this: only `/login`, `/register` and `/verify-email` are reachable without a session; every other page redirects to the login screen.
 
 ### Auth
 | Method | Path | Access | Purpose |
@@ -450,6 +517,7 @@ Everything except `POST /auth/register`, `POST /auth/login`, `POST /auth/verify-
 ### Reference data & administration
 | Method | Path | Access | Purpose |
 | --- | --- | --- | --- |
+| GET | `/config` | public | Runtime bot-protection settings (`turnstile.enabled`, `turnstile.siteKey`) |
 | GET | `/taxonomy` | public | Schools, departments, levels, note types |
 | GET | `/taxonomy/courses` | public | Courses by department/level |
 | GET | `/stats` | auth | Landing-page counters |
@@ -1219,6 +1287,17 @@ That message comes from `fetch` throwing — it never received an HTTP response.
 | Works with curl, fails in browser | Browser enforces CORS; curl does not | Check the `Origin` request header and the `ACAO` response header |
 | 500 `Not allowed by CORS` in API logs | Unknown origin hit the API | Expected — only listed origins are allowed |
 
+### Bot protection
+
+| Symptom | Cause | Fix |
+| --- | --- | --- |
+| No Turnstile widget appears | Keys are missing, or the frontend cached an old `/api/config` response | Set both `TURNSTILE_*` keys, restart pm2, and hard-refresh the page |
+| `400 Please complete the bot check` | The form was submitted before the widget finished, or the token expired | Wait for the widget to show a checkmark, then submit again |
+| `400 The bot check could not be verified` | Wrong site/secret pair, a token reused for another action, or an expired token | Confirm the keys belong to the same widget; reload and retry |
+| `503 Could not verify the bot check` | The API could not reach `challenges.cloudflare.com` | Check outbound network/DNS, then retry; verification fails closed |
+| `429 Too many … attempts` | Per-IP rate limit exceeded | Wait for the period in `Retry-After`, or test from another network |
+| Widget works locally but not in production | Production hostname is not listed on the Turnstile widget | Add the Amplify hostname to the widget's hostname list |
+
 ### Database
 
 | Symptom | Cause | Fix |
@@ -1295,8 +1374,9 @@ That message comes from `fetch` throwing — it never received an HTTP response.
 - [x] Notifications go only to verified email addresses and to chats the user explicitly connected; both channels can be paused
 - [x] Telegram chat IDs are never returned by the API, and one chat can only link to one account
 - [x] Uploads validated by MIME type, extension and size
+- [x] Cloudflare Turnstile on registration, login, note writes and announcement writes (dormant until both keys are configured)
+- [x] Per-IP rate limits on login, registration, verification, profile and content writes; **429** responses include `Retry-After`
 - [ ] Replace `launch-wizard-1` with a named security group
-- [ ] Add rate limiting on `/api/auth/login`
 - [ ] Add automated backups + EBS snapshots
 - [ ] Consider AWS WAF or CloudFront in front of the API
 
@@ -1327,7 +1407,8 @@ A `t3.small` upgrade adds roughly $7/month.
 - **Email deliverability depends on Resend.** Production requires a verified sending domain; the shared `onboarding@resend.dev` sender only reaches the Resend account owner. Verification mail can still land in spam, so users are told to check that folder.
 - **Notifications are best-effort.** Delivery runs after the publish response with no retry queue or outbox; a provider outage or process restart can drop individual messages. Add a durable queue before relying on notifications for critical updates.
 - **Telegram requires a bot.** The administrator must create a bot with @BotFather and keep the webhook reachable over public HTTPS. Users without Telegram still receive email.
-- **No rate limiting** on auth endpoints (verification resends have a per-account 60-second cooldown, but login does not).
+- **Rate limits are in-memory.** They reset on restart and are not shared between instances; move them to Redis before running more than one API process.
+- **Turnstile needs Cloudflare.** If Cloudflare's verification endpoint is unreachable, protected forms fail closed with a 503. The widget also requires JavaScript and a modern browser.
 - **No moderation queue.** Notes publish immediately; `notes.status` already supports `published`/`hidden`.
 - **Latency.** The instance is in Stockholm; clients in West Africa see 0.2–1 s round trips (occasionally worse on mobile networks). A closer region would help.
 - **Certificate/domain.** DuckDNS is a free stopgap; a real domain is recommended for production.
