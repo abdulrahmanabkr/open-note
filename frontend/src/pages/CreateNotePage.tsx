@@ -4,10 +4,12 @@ import { ApiError, api, assetUrl } from '../api/client';
 import type { Course, Note, NoteImage, Taxonomy } from '../api/types';
 import { Avatar } from '../components/Avatar';
 import { ErrorNotice } from '../components/ErrorNotice';
+import { Honeypot } from '../components/Honeypot';
 import { BookIcon, CheckIcon, CloseIcon, NoteIcon, PlusIcon, TrashIcon, UploadIcon } from '../components/Icons';
 import { TurnstileField } from '../components/Turnstile';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
+import { useFormToken } from '../lib/form-guard';
 import { formatDate, levelLabel } from '../lib/format';
 
 interface DraftImage {
@@ -72,6 +74,8 @@ export function CreateNotePage() {
   const [submitting, setSubmitting] = useState(false);
   const [turnstileToken, setTurnstileToken] = useState('');
   const [turnstileReset, setTurnstileReset] = useState(0);
+  const honeypotRef = useRef<HTMLInputElement>(null);
+  const { ensureToken, refresh: refreshFormToken } = useFormToken();
 
   const [form, setForm] = useState({
     title: '',
@@ -254,6 +258,7 @@ export function CreateNotePage() {
     if (form.academicSession.trim()) data.append('academicSession', form.academicSession.trim());
     data.append('noteType', form.noteType);
     data.append('turnstileToken', turnstileToken);
+    data.append('websiteUrl', honeypotRef.current?.value ?? '');
     draftImages.forEach((image) => data.append('images', image.file));
 
     setSubmitting(true);
@@ -261,6 +266,8 @@ export function CreateNotePage() {
     setErrors({});
 
     try {
+      const formToken = await ensureToken();
+      data.append('formToken', formToken);
       const result = isEdit && id
         ? await api.patch<{ note: Note }>(`/notes/${id}`, data)
         : await api.post<{ note: Note }>('/notes', data);
@@ -271,6 +278,7 @@ export function CreateNotePage() {
       });
       navigate(`/notes/${result.note.id}`);
     } catch (err) {
+      refreshFormToken();
       setTurnstileToken('');
       setTurnstileReset((count) => count + 1);
       if (err instanceof ApiError) {
@@ -331,6 +339,7 @@ export function CreateNotePage() {
       {error ? <ErrorNotice message={error} /> : null}
 
       <form className="post-layout" onSubmit={handleSubmit} noValidate>
+        <Honeypot inputRef={honeypotRef} />
         <div className="post-main">
           <section className="panel">
             <div className="panel__head">

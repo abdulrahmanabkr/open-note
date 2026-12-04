@@ -1,10 +1,12 @@
-import { useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 import { ApiError } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
+import { Honeypot } from '../components/Honeypot';
 import { BookIcon, CheckIcon, SearchIcon, UploadIcon } from '../components/Icons';
 import { TurnstileField } from '../components/Turnstile';
+import { useFormToken } from '../lib/form-guard';
 import { safeNextPath } from '../lib/format';
 
 const DEMO_ACCOUNTS = [
@@ -33,6 +35,8 @@ export function LoginPage() {
   const [resendState, setResendState] = useState<'idle' | 'sending' | 'sent'>('idle');
   const [turnstileToken, setTurnstileToken] = useState('');
   const [turnstileReset, setTurnstileReset] = useState(0);
+  const honeypotRef = useRef<HTMLInputElement>(null);
+  const { ensureToken, refresh: refreshFormToken } = useFormToken();
 
   if (user) {
     return <Navigate to={next} replace />;
@@ -45,10 +49,16 @@ export function LoginPage() {
     setNeedsVerification(false);
     setResendState('idle');
     try {
-      await login(email, password, turnstileToken);
+      const formToken = await ensureToken();
+      await login(email, password, {
+        turnstileToken: turnstileToken || undefined,
+        formToken,
+        websiteUrl: honeypotRef.current?.value ?? '',
+      });
       notify('Welcome back to OpenNote.');
       navigate(next, { replace: true });
     } catch (err) {
+      refreshFormToken();
       setTurnstileToken('');
       setTurnstileReset((count) => count + 1);
       if (err instanceof ApiError && err.status === 403) {
@@ -156,6 +166,8 @@ export function LoginPage() {
           ) : null}
 
           <form onSubmit={handleSubmit} className="form">
+            <Honeypot inputRef={honeypotRef} />
+
             <label className="field">
               <span className="field__label">Email address</span>
               <input

@@ -8,6 +8,7 @@ import morgan from 'morgan';
 import { config } from './config';
 import { assertDatabaseConnection } from './db/pool';
 import { errorHandler } from './lib/http';
+import { issueFormToken } from './lib/form-guard';
 import { setTelegramWebhook } from './lib/telegram';
 import { isTurnstileEnabled } from './lib/turnstile';
 import { requireAuth } from './middleware/auth';
@@ -85,6 +86,15 @@ app.get('/api/config', (_req, res) => {
       siteKey: config.turnstile.siteKey,
     },
   });
+});
+
+/**
+ * Issues a signed timestamp for the no-key bot checks. The browser fetches one
+ * when a protected form mounts and submits it with the form.
+ */
+app.get('/api/form-token', (_req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  res.json(issueFormToken());
 });
 
 app.use('/api/auth', authRouter);

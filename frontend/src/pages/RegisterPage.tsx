@@ -1,11 +1,13 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link, Navigate, useSearchParams } from 'react-router-dom';
 import { ApiError, api } from '../api/client';
 import type { Taxonomy } from '../api/types';
+import { Honeypot } from '../components/Honeypot';
 import { CheckIcon, SearchIcon, UploadIcon, UsersIcon } from '../components/Icons';
 import { TurnstileField } from '../components/Turnstile';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
+import { useFormToken } from '../lib/form-guard';
 import { levelLabel, safeNextPath } from '../lib/format';
 
 interface FieldErrors {
@@ -41,6 +43,8 @@ export function RegisterPage() {
   const [resendNote, setResendNote] = useState<string | null>(null);
   const [turnstileToken, setTurnstileToken] = useState('');
   const [turnstileReset, setTurnstileReset] = useState(0);
+  const honeypotRef = useRef<HTMLInputElement>(null);
+  const { ensureToken, refresh: refreshFormToken } = useFormToken();
 
   useEffect(() => {
     api.get<Taxonomy>('/taxonomy').then(setTaxonomy).catch(() => undefined);
@@ -77,6 +81,7 @@ export function RegisterPage() {
     setSubmitting(true);
     setError(null);
     try {
+      const formToken = await ensureToken();
       const result = await register(
         {
           fullName: form.fullName.trim(),
@@ -87,7 +92,11 @@ export function RegisterPage() {
           level: form.level,
           matricNo: form.matricNo.trim() || null,
         },
-        turnstileToken,
+        {
+          turnstileToken: turnstileToken || undefined,
+          formToken,
+          websiteUrl: honeypotRef.current?.value ?? '',
+        },
       );
       setPending({
         email: form.email.trim(),
@@ -96,6 +105,7 @@ export function RegisterPage() {
       });
       setResendNote(null);
     } catch (err) {
+      refreshFormToken();
       setTurnstileToken('');
       setTurnstileReset((count) => count + 1);
       if (err instanceof ApiError) {
@@ -227,6 +237,8 @@ export function RegisterPage() {
           ) : null}
 
           <form onSubmit={handleSubmit} className="form" noValidate>
+            <Honeypot inputRef={honeypotRef} />
+
             <div className="form-grid">
               <label className={`field ${errors.fullName ? 'field--error' : ''}`}>
                 <span className="field__label">Full name</span>

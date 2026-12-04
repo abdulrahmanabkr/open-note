@@ -1,10 +1,11 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { ApiError, api } from '../api/client';
 import type { AdminStats, Announcement, Paginated, Role, User } from '../api/types';
 import { Avatar } from '../components/Avatar';
 import { EmptyState } from '../components/EmptyState';
 import { ErrorNotice } from '../components/ErrorNotice';
+import { Honeypot } from '../components/Honeypot';
 import { TurnstileField } from '../components/Turnstile';
 import {
   BookIcon,
@@ -20,6 +21,7 @@ import {
 } from '../components/Icons';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
+import { useFormToken } from '../lib/form-guard';
 import { formatDate, formatNumber, formatRelative, levelLabel } from '../lib/format';
 
 type Tab = 'overview' | 'announcements' | 'users';
@@ -55,6 +57,8 @@ export function AdminPage() {
   const [announcementFormError, setAnnouncementFormError] = useState<string | null>(null);
   const [turnstileToken, setTurnstileToken] = useState('');
   const [turnstileReset, setTurnstileReset] = useState(0);
+  const honeypotRef = useRef<HTMLInputElement>(null);
+  const { ensureToken, refresh: refreshFormToken } = useFormToken();
 
   const [userQuery, setUserQuery] = useState('');
   const [userRole, setUserRole] = useState('');
@@ -161,13 +165,20 @@ export function AdminPage() {
     setSavingAnnouncement(true);
     setAnnouncementFormError(null);
     try {
+      const formToken = await ensureToken();
+      const guard = {
+        turnstileToken: turnstileToken || undefined,
+        formToken,
+        websiteUrl: honeypotRef.current?.value ?? '',
+      };
+
       if (form.id) {
         await api.patch(`/announcements/${form.id}`, {
           title: form.title.trim(),
           body: form.body.trim(),
           category: form.category,
           isPinned: form.isPinned,
-          turnstileToken,
+          ...guard,
         });
         notify('Update saved.');
       } else {
@@ -176,13 +187,14 @@ export function AdminPage() {
           body: form.body.trim(),
           category: form.category,
           isPinned: form.isPinned,
-          turnstileToken,
+          ...guard,
         });
         notify('Update published to the noticeboard.');
       }
       resetForm();
       refresh();
     } catch (err) {
+      refreshFormToken();
       setTurnstileToken('');
       setTurnstileReset((count) => count + 1);
       setAnnouncementFormError(err instanceof ApiError ? err.message : 'Could not publish that update.');
@@ -349,6 +361,8 @@ export function AdminPage() {
             {announcementFormError ? <div className="notice notice--error">{announcementFormError}</div> : null}
 
             <form className="form" onSubmit={submitAnnouncement}>
+              <Honeypot inputRef={honeypotRef} />
+
               <label className="field">
                 <span className="field__label">Title</span>
                 <input

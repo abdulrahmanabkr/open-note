@@ -2,6 +2,7 @@ import { Router } from 'express';
 import type { ResultSetHeader, RowDataPacket } from 'mysql2';
 import { z } from 'zod';
 import { ANNOUNCEMENT_CATEGORY_VALUES, ANNOUNCEMENT_CATEGORIES } from '../lib/constants';
+import { assertFormToken, assertHoneypot } from '../lib/form-guard';
 import { ApiError, asyncHandler, getPagination, isNumericId, paginationMeta } from '../lib/http';
 import { notifyNewAnnouncement } from '../lib/notifications';
 import { rateLimit } from '../lib/rate-limit';
@@ -123,6 +124,8 @@ announcementsRouter.post(
   requireAdmin,
   announcementWriteLimiter,
   asyncHandler(async (req, res) => {
+    assertHoneypot(req);
+    assertFormToken(req);
     await assertTurnstile(req, 'announcement_publish');
     const input = announcementSchema.parse(req.body);
     const [result] = await pool.execute<ResultSetHeader>(
@@ -144,6 +147,8 @@ announcementsRouter.patch(
   requireAdmin,
   announcementWriteLimiter,
   asyncHandler(async (req, res) => {
+    assertHoneypot(req);
+    assertFormToken(req);
     await assertTurnstile(req, 'announcement_update');
     if (!isNumericId(req.params.id)) throw new ApiError(404, 'Update not found.');
     const id = Number(req.params.id);

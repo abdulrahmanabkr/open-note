@@ -6,6 +6,7 @@ import { z } from 'zod';
 import { config } from '../config';
 import { pool } from '../db/pool';
 import { LEVELS, NOTE_TYPE_VALUES, NOTE_TYPES } from '../lib/constants';
+import { assertFormToken, assertHoneypot } from '../lib/form-guard';
 import { ApiError, asyncHandler, getPagination, isNumericId, paginationMeta } from '../lib/http';
 import { notifyNewNote } from '../lib/notifications';
 import { rateLimit } from '../lib/rate-limit';
@@ -340,6 +341,8 @@ notesRouter.post(
     const files = filesOf(req);
 
     try {
+      assertHoneypot(req);
+      assertFormToken(req);
       await assertTurnstile(req, 'note_publish');
       const input = noteBodySchema.parse(req.body);
       if (files.length === 0) {
@@ -408,6 +411,8 @@ notesRouter.patch(
     const id = Number(req.params.id);
 
     try {
+      assertHoneypot(req);
+      assertFormToken(req);
       await assertTurnstile(req, 'note_update');
       if (!isNumericId(req.params.id)) throw new ApiError(404, 'Note not found.');
       const [noteRows] = await pool.execute<Array<RowDataPacket & { publisher_id: number }>>(

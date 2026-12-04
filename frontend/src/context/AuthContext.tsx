@@ -9,6 +9,7 @@ import {
 } from 'react';
 import { api, tokenStore } from '../api/client';
 import type { User } from '../api/types';
+import type { FormGuardPayload } from '../lib/form-guard';
 
 export interface RegisterInput {
   fullName: string;
@@ -37,8 +38,8 @@ interface AuthContextValue {
   loading: boolean;
   isAuthenticated: boolean;
   isAdmin: boolean;
-  login: (email: string, password: string, turnstileToken?: string) => Promise<User>;
-  register: (input: RegisterInput, turnstileToken?: string) => Promise<RegisterResult>;
+  login: (email: string, password: string, guard?: FormGuardPayload) => Promise<User>;
+  register: (input: RegisterInput, guard?: FormGuardPayload) => Promise<RegisterResult>;
   verifyEmail: (token: string) => Promise<User>;
   resendVerification: (email: string) => Promise<ResendResult>;
   logout: () => void;
@@ -47,6 +48,14 @@ interface AuthContextValue {
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
+
+function guardFields(guard?: FormGuardPayload) {
+  return {
+    ...(guard?.turnstileToken ? { turnstileToken: guard.turnstileToken } : {}),
+    ...(guard?.formToken ? { formToken: guard.formToken } : {}),
+    websiteUrl: guard?.websiteUrl ?? '',
+  };
+}
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
@@ -83,23 +92,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => window.removeEventListener('opennote:unauthorized', handleUnauthorized);
   }, []);
 
-  const login = useCallback(async (email: string, password: string, turnstileToken?: string) => {
+  const login = useCallback(async (email: string, password: string, guard?: FormGuardPayload) => {
     const data = await api.post<{ token: string; user: User }>('/auth/login', {
       email,
       password,
-      ...(turnstileToken ? { turnstileToken } : {}),
+      ...guardFields(guard),
     });
     tokenStore.set(data.token);
     setUser(data.user);
     return data.user;
   }, []);
 
-  const register = useCallback(async (input: RegisterInput, turnstileToken?: string) => {
+  const register = useCallback(async (input: RegisterInput, guard?: FormGuardPayload) => {
     // Registration no longer signs the user in: they must confirm their email
     // address first, so no token is returned or stored here.
     return api.post<RegisterResult>('/auth/register', {
       ...input,
-      ...(turnstileToken ? { turnstileToken } : {}),
+      ...guardFields(guard),
     });
   }, []);
 

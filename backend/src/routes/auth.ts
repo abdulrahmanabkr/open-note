@@ -4,8 +4,10 @@ import type { ResultSetHeader, RowDataPacket } from 'mysql2';
 import { config } from '../config';
 import { pool } from '../db/pool';
 import { hashVerificationToken, issueVerificationToken, verificationUrl } from '../lib/email-verification';
-import { ApiError, asyncHandler } from '../lib/http';
+import { assertFormToken, assertHoneypot } from '../lib/form-guard';
+import { ApiError, asyncHandler, isLocalRequest } from '../lib/http';
 import { signToken } from '../lib/jwt';
+import { assertLoginAllowed, clearLoginFailures, recordLoginFailure } from '../lib/login-lockout';
 import { sendVerificationEmail } from '../lib/mail';
 import {
   loginSchema,
@@ -82,6 +84,8 @@ authRouter.post(
   '/register',
   registerLimiter,
   asyncHandler(async (req, res) => {
+    assertHoneypot(req);
+    assertFormToken(req);
     await assertTurnstile(req, 'register');
     const input = registerSchema.parse(req.body);
 
@@ -141,8 +145,13 @@ authRouter.post(
   '/login',
   loginLimiter,
   asyncHandler(async (req, res) => {
+    assertHoneypot(req);
+    assertFormToken(req);
     await assertTurnstile(req, 'login');
     const input = loginSchema.parse(req.body);
+    const local = isLocalRequest(req);
+    if (!local) assertLoginAllowed(input.email);
+
     const row = await findUserWithPassword(input.email);
 
     // Compare against a dummy hash when the user is unknown so timing stays similar.
@@ -150,8 +159,11 @@ authRouter.post(
     const valid = await bcrypt.compare(input.password, hash);
 
     if (!row || !valid) {
+      if (!local) recordLoginFailure(input.email);
       throw new ApiError(401, 'Email or password is incorrect.');
     }
+
+    if (!local) clearLoginFailures(input.email);
 
     if (!row.email_verified) {
       throw new ApiError(

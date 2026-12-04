@@ -461,6 +461,17 @@ ul {
   text-align: center;
 }
 
+/* Off-screen honeypot. Bots that fill every input are rejected server-side. */
+.honeypot {
+  position: absolute;
+  left: -10000px;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  opacity: 0;
+  pointer-events: none;
+}
+
 .field {
   display: flex;
   flex-direction: column;
