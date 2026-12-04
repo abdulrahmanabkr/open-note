@@ -34,6 +34,17 @@ interface AnnouncementRow extends RowDataPacket {
   author_name: string | null;
 }
 
+interface RegistrationRow extends RowDataPacket {
+  id: number;
+  full_name: string;
+  email: string;
+  level: string | null;
+  matric_no: string | null;
+  created_at: Date;
+  school_name: string | null;
+  department_name: string | null;
+}
+
 function excerpt(value: string | null, limit = 280): string {
   if (!value) return '';
   const normalized = value.replace(/\s+/g, ' ').trim();
@@ -61,6 +72,18 @@ async function getRecipients(excludeUserId: number): Promise<RecipientRow[]> {
         AND id <> ?
         AND (notify_email = 1 OR (notify_telegram = 1 AND telegram_chat_id IS NOT NULL))`,
     [excludeUserId],
+  );
+  return rows;
+}
+
+/** Registration alerts are operational, so they go to superadmins only. */
+async function getSuperadminRecipients(): Promise<RecipientRow[]> {
+  const [rows] = await pool.execute<RecipientRow[]>(
+    `SELECT id, full_name, email, notify_email, notify_telegram, telegram_chat_id
+       FROM users
+      WHERE role = 'superadmin'
+        AND email_verified = 1
+        AND (notify_email = 1 OR (notify_telegram = 1 AND telegram_chat_id IS NOT NULL))`,
   );
   return rows;
 }
@@ -211,6 +234,76 @@ export async function notifyNewAnnouncement(announcementId: number): Promise<voi
     // eslint-disable-next-line no-console
     console.error(
       `[notify] could not send announcement ${announcementId} notifications:`,
+      (error as Error).message,
+    );
+  }
+}
+
+/**
+ * Tells superadmins when a new account is created. Unlike note/announcement
+ * alerts this is sent at registration time and only ever targets the
+ * superadmin role, so ordinary students are never notified.
+ */
+export async function notifyNewRegistration(userId: number): Promise<void> {
+  try {
+    const [rows] = await pool.execute<RegistrationRow[]>(
+      `SELECT u.id, u.full_name, u.email, u.level, u.matric_no, u.created_at,
+              s.name AS school_name, d.name AS department_name
+         FROM users u
+         LEFT JOIN schools s ON s.id = u.school_id
+         LEFT JOIN departments d ON d.id = u.department_id
+        WHERE u.id = ?
+        LIMIT 1`,
+      [userId],
+    );
+
+    const registration = rows[0];
+    if (!registration) return;
+
+    const recipients = await getSuperadminRecipients();
+    if (recipients.length === 0) return;
+
+    const created = new Date(registration.created_at);
+    const registeredAt = Number.isNaN(created.getTime())
+      ? ''
+      : `${created.toISOString().replace('T', ' ').slice(0, 16)} UTC`;
+
+    const details = [
+      `Email: ${registration.email}`,
+      registration.school_name ? `School: ${registration.school_name}` : '',
+      registration.department_name ? `Department: ${registration.department_name}` : '',
+      registration.level ? `Level: ${registration.level}` : '',
+      registration.matric_no ? `Matric number: ${registration.matric_no}` : '',
+      registeredAt ? `Registered: ${registeredAt}` : '',
+    ].filter((line) => line.length > 0);
+
+    const url = `${config.appUrl}/admin`;
+    const telegramText = [
+      '🆕 New OpenNote registration',
+      '',
+      registration.full_name,
+      ...details,
+      '',
+      `Review users: ${url}`,
+    ].join('\n');
+
+    await deliver(
+      `registration ${registration.id}`,
+      recipients,
+      {
+        subject: `New OpenNote registration: ${registration.full_name}`,
+        heading: 'A new student registered',
+        intro: `${registration.full_name} just created an OpenNote account. Only superadmins receive this alert.`,
+        lines: details,
+        ctaLabel: 'Review users',
+        ctaUrl: url,
+      },
+      telegramText,
+    );
+  } catch (error) {
+    // eslint-disable-next-line no-console
+    console.error(
+      `[notify] could not send registration ${userId} notification:`,
       (error as Error).message,
     );
   }

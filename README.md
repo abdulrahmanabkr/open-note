@@ -382,6 +382,7 @@ In development (`NODE_ENV` not `production`) the API also returns `devVerifyUrl`
 ### Notifications
 When a note is published (`POST /api/notes`) or an admin publishes an announcement (`POST /api/announcements`), the API notifies every **verified** user who has that channel enabled, excluding the person who published it.
 
+- **New registrations alert superadmins only.** When `POST /api/auth/register` creates an account, the API sends a registration alert to every verified user with the `superadmin` role who has email or Telegram enabled. The alert includes the new student's name, email, school, department, level, matric number and registration time, and links to `/admin`. Students and regular admins never receive it.
 - **Email** is enabled by default for every account and uses the same Resend configuration as verification. The message links to the note or the announcements feed and includes a link to notification settings.
 - **Telegram** is enabled by default in the database but only delivers after a user connects a chat. From **Profile → Notifications**, `POST /api/notifications/telegram/link` creates a 15-minute, single-use code and returns `https://t.me/<bot>?start=<code>`. The user presses **Start**; the bot webhook stores the chat ID and confirms the connection. The profile page polls until the link is confirmed.
 - Users can pause email or Telegram independently (`PATCH /api/notifications/settings`) or disconnect Telegram entirely (`DELETE /api/notifications/telegram`). Sending `/stop` to the bot also pauses Telegram messages.
@@ -1387,6 +1388,7 @@ That message comes from `fetch` throwing — it never received an HTTP response.
 - [x] Telegram bot token and webhook secret live only in `backend/.env`; webhook calls must present the secret header
 - [x] Telegram connection codes are single-use, expire after 15 minutes, and are stored only as SHA-256 hashes
 - [x] Notifications go only to verified email addresses and to chats the user explicitly connected; both channels can be paused
+- [x] New-registration alerts are restricted to verified `superadmin` accounts and respect their channel preferences
 - [x] Telegram chat IDs are never returned by the API, and one chat can only link to one account
 - [x] Uploads validated by MIME type, extension and size
 - [x] Signed, time-limited form tokens on registration, login, note writes and announcement writes; tampered or stale tokens are rejected

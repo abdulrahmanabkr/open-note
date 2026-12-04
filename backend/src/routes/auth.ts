@@ -9,6 +9,7 @@ import { ApiError, asyncHandler, isLocalRequest } from '../lib/http';
 import { signToken } from '../lib/jwt';
 import { assertLoginAllowed, clearLoginFailures, recordLoginFailure } from '../lib/login-lockout';
 import { sendVerificationEmail } from '../lib/mail';
+import { notifyNewRegistration } from '../lib/notifications';
 import {
   loginSchema,
   registerSchema,
@@ -121,6 +122,9 @@ authRouter.post(
 
     const user = await findUserById(result.insertId);
     if (!user) throw new ApiError(500, 'Could not create your account. Please try again.');
+
+    // Operational alert for superadmins only; never blocks or slows the response.
+    void notifyNewRegistration(user.id);
 
     const rawToken = await issueVerificationToken(user.id);
     const verifyUrl = verificationUrl(rawToken);
