@@ -234,6 +234,8 @@ The login screen has buttons that fill the student and admin demo credentials fo
 
 > The seeded accounts themselves are inserted by `npm run db:seed`. They still exist in the database until you delete them; hiding the buttons does not disable the logins. Seeded accounts are inserted with `email_verified = 1`, so they skip the verification step.
 
+> **Production cleanup:** the demo superadmin `admin@opennote.app` was removed from the production database on 2026-12-04, leaving `abdulrahmanabkr015@gmail.com` as the only superadmin. The other seeded demo accounts still exist in production. Re-running `npm run db:seed` on a fresh database recreates all of them, including the demo superadmin.
+
 ---
 
 ## Environment variables
@@ -1108,6 +1110,7 @@ Then open **Profile → Notifications**, connect Telegram if enabled, publish a 
 | Database | MariaDB 10.11.19, database `opennote`, user `opennote` |
 | Email delivery | Resend, sender `OpenNote <onboarding@resend.dev>` (sandbox; only the Resend account owner can receive until a domain is verified) |
 | Notifications | Email on by default; Telegram opt-in via a bot deep link; publish and new-registration events are sent in the background |
+| Superadmins | `abdulrahmanabkr015@gmail.com` only; demo superadmin `admin@opennote.app` removed 2026-12-04 |
 | Telegram bot | `@opennotebot`, webhook `https://opennote-abdul.duckdns.org/api/telegram/webhook` |
 | Process manager | pm2 7.1.2, unit `pm2-ec2-user.service` |
 | Certificate | Let's Encrypt, expires 2027-02-20, auto-renew enabled |
@@ -1389,6 +1392,8 @@ That message comes from `fetch` throwing — it never received an HTTP response.
 - [x] Telegram connection codes are single-use, expire after 15 minutes, and are stored only as SHA-256 hashes
 - [x] Notifications go only to verified email addresses and to chats the user explicitly connected; both channels can be paused
 - [x] New-registration alerts are restricted to verified `superadmin` accounts and respect their channel preferences
+- [x] Demo superadmin removed from production; the real account is the only superadmin
+- [ ] Remove the remaining seeded demo accounts from production if they are not needed
 - [x] Telegram chat IDs are never returned by the API, and one chat can only link to one account
 - [x] Uploads validated by MIME type, extension and size
 - [x] Signed, time-limited form tokens on registration, login, note writes and announcement writes; tampered or stale tokens are rejected
