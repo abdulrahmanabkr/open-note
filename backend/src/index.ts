@@ -1,3 +1,4 @@
+import dns from 'node:dns';
 import fs from 'node:fs';
 import path from 'node:path';
 import cors from 'cors';
@@ -17,6 +18,11 @@ import { notificationsRouter } from './routes/notifications';
 import { statsRouter } from './routes/stats';
 import { taxonomyRouter } from './routes/taxonomy';
 import { telegramRouter } from './routes/telegram';
+
+// Some hosts resolve external APIs to IPv6 first even when the instance has no
+// working IPv6 route. Prefer IPv4 so provider calls (Telegram, Resend) do not
+// fail intermittently.
+dns.setDefaultResultOrder('ipv4first');
 
 export const app = express();
 
