@@ -7,6 +7,7 @@ import { CheckIcon, SearchIcon, UploadIcon, UsersIcon } from '../components/Icon
 import { TurnstileField } from '../components/Turnstile';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
+import { trackEvent } from '../lib/analytics';
 import { useFormToken } from '../lib/form-guard';
 import { levelLabel, safeNextPath } from '../lib/format';
 
@@ -98,6 +99,7 @@ export function RegisterPage() {
           websiteUrl: honeypotRef.current?.value ?? '',
         },
       );
+      trackEvent('sign_up', { method: 'email' });
       setPending({
         email: form.email.trim(),
         sent: result.verificationSent,

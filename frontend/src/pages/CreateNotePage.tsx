@@ -9,6 +9,7 @@ import { BookIcon, CheckIcon, CloseIcon, NoteIcon, PlusIcon, TrashIcon, UploadIc
 import { TurnstileField } from '../components/Turnstile';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
+import { trackEvent } from '../lib/analytics';
 import { useFormToken } from '../lib/form-guard';
 import { formatDate, levelLabel } from '../lib/format';
 
@@ -271,6 +272,7 @@ export function CreateNotePage() {
       const result = isEdit && id
         ? await api.patch<{ note: Note }>(`/notes/${id}`, data)
         : await api.post<{ note: Note }>('/notes', data);
+      trackEvent(isEdit ? 'note_update' : 'note_publish', { note_id: result.note.id });
       notify(isEdit ? 'Note updated.' : 'Your note is live. Thanks for sharing!');
       setDraftImages((current) => {
         current.forEach((image) => URL.revokeObjectURL(image.url));

@@ -6,6 +6,7 @@ import { useToast } from '../context/ToastContext';
 import { Honeypot } from '../components/Honeypot';
 import { BookIcon, CheckIcon, SearchIcon, UploadIcon } from '../components/Icons';
 import { TurnstileField } from '../components/Turnstile';
+import { trackEvent } from '../lib/analytics';
 import { useFormToken } from '../lib/form-guard';
 import { safeNextPath } from '../lib/format';
 
@@ -55,6 +56,7 @@ export function LoginPage() {
         formToken,
         websiteUrl: honeypotRef.current?.value ?? '',
       });
+      trackEvent('login', { method: 'email' });
       notify('Welcome back to OpenNote.');
       navigate(next, { replace: true });
     } catch (err) {

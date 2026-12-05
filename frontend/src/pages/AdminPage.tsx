@@ -21,6 +21,7 @@ import {
 } from '../components/Icons';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
+import { trackEvent } from '../lib/analytics';
 import { useFormToken } from '../lib/form-guard';
 import { formatDate, formatNumber, formatRelative, levelLabel } from '../lib/format';
 
@@ -191,6 +192,7 @@ export function AdminPage() {
         });
         notify('Update published to the noticeboard.');
       }
+      trackEvent(form.id ? 'announcement_update' : 'announcement_publish', { category: form.category });
       resetForm();
       refresh();
     } catch (err) {

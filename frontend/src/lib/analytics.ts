@@ -1,0 +1,106 @@
+import type { Analytics } from 'firebase/analytics';
+
+/**
+ * Firebase Analytics is optional. It only initialises when the public web-app
+ * config is present, so local development and builds without Firebase keep
+ * working exactly as before.
+ */
+const firebaseConfig = {
+  apiKey: import.meta.env.VITE_FIREBASE_API_KEY as string | undefined,
+  authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN as string | undefined,
+  projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID as string | undefined,
+  storageBucket: import.meta.env.VITE_FIREBASE_STORAGE_BUCKET as string | undefined,
+  messagingSenderId: import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID as string | undefined,
+  appId: import.meta.env.VITE_FIREBASE_APP_ID as string | undefined,
+  measurementId: import.meta.env.VITE_FIREBASE_MEASUREMENT_ID as string | undefined,
+};
+
+export const analyticsConfigured = Boolean(
+  firebaseConfig.apiKey &&
+    firebaseConfig.projectId &&
+    firebaseConfig.appId &&
+    firebaseConfig.measurementId,
+);
+
+export type AnalyticsParams = Record<string, string | number | boolean | undefined>;
+
+let analyticsPromise: Promise<Analytics | null> | null = null;
+
+/**
+ * Loads the SDK lazily so the Firebase chunk is only downloaded when analytics
+ * is configured. Repeated calls share the same initialisation promise.
+ */
+function loadAnalytics(): Promise<Analytics | null> {
+  if (!analyticsConfigured) return Promise.resolve(null);
+
+  if (!analyticsPromise) {
+    analyticsPromise = (async () => {
+      try {
+        const [{ initializeApp, getApps, getApp }, { initializeAnalytics, isSupported }] = await Promise.all([
+          import('firebase/app'),
+          import('firebase/analytics'),
+        ]);
+
+        if (!(await isSupported())) return null;
+
+        const app = getApps().some((candidate) => candidate.name === 'opennote')
+          ? getApp('opennote')
+          : initializeApp(
+              {
+                apiKey: firebaseConfig.apiKey,
+                authDomain: firebaseConfig.authDomain,
+                projectId: firebaseConfig.projectId,
+                storageBucket: firebaseConfig.storageBucket,
+                messagingSenderId: firebaseConfig.messagingSenderId,
+                appId: firebaseConfig.appId,
+                measurementId: firebaseConfig.measurementId,
+              },
+              'opennote',
+            );
+
+        // The SPA reports its own page views, so disable the automatic one.
+        return initializeAnalytics(app, { config: { send_page_view: false } });
+      } catch (error) {
+        // Analytics must never break the app. Ad blockers and unsupported
+        // browsers land here and are treated as "analytics unavailable".
+        // eslint-disable-next-line no-console
+        console.warn('[analytics] Firebase Analytics could not start:', (error as Error).message);
+        return null;
+      }
+    })();
+  }
+
+  return analyticsPromise;
+}
+
+/** Records a custom event. Safe to call even when analytics is disabled. */
+export function trackEvent(name: string, params?: AnalyticsParams): void {
+  void loadAnalytics().then(async (analytics) => {
+    if (!analytics) return;
+    try {
+      const { logEvent } = await import('firebase/analytics');
+      logEvent(analytics, name, params);
+    } catch (error) {
+      // eslint-disable-next-line no-console
+      console.warn(`[analytics] could not log "${name}":`, (error as Error).message);
+    }
+  });
+}
+
+/** Records a client-side route change as a page_view event. */
+export function trackPageView(path: string): void {
+  void loadAnalytics().then(async (analytics) => {
+    if (!analytics) return;
+    try {
+      const { logEvent } = await import('firebase/analytics');
+      logEvent(analytics, 'page_view', {
+        page_path: path,
+        page_location: window.location.href,
+        page_title: document.title,
+      });
+    } catch (error) {
+      // eslint-disable-next-line no-console
+      console.warn('[analytics] could not log page_view:', (error as Error).message);
+    }
+  });
+}

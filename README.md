@@ -276,6 +276,13 @@ The no-key bot layer (form tokens, honeypot, login lockout) is **always on** and
 | --- | --- |
 | `VITE_API_URL` | Full API base **including `/api`**, e.g. `https://opennote-abdul.duckdns.org/api` |
 | `VITE_SHOW_DEMO_ACCOUNTS` | Optional. Set to `true` to show the demo quick-fill buttons in a production build. `npm run dev` always shows them; production builds hide them by default. |
+| `VITE_FIREBASE_API_KEY` | Optional. Firebase web-app config; analytics stays off unless the API key, project ID, app ID and measurement ID are all set. |
+| `VITE_FIREBASE_AUTH_DOMAIN` | Optional. Firebase auth domain from the copied web-app config. |
+| `VITE_FIREBASE_PROJECT_ID` | Optional. Firebase project ID. |
+| `VITE_FIREBASE_STORAGE_BUCKET` | Optional. Firebase storage bucket. |
+| `VITE_FIREBASE_MESSAGING_SENDER_ID` | Optional. Firebase messaging sender ID. |
+| `VITE_FIREBASE_APP_ID` | Optional. Firebase web-app ID. |
+| `VITE_FIREBASE_MEASUREMENT_ID` | Optional. GA4 measurement ID (`G-…`); required to enable analytics. |
 
 Notes:
 - Vite inlines this value **at build time** — changing it requires a rebuild/redeploy.
@@ -312,7 +319,7 @@ open-note/
 │       ├── components/            # layout, cards, filters, viewer, icons…
 │       ├── context/               # auth + toast providers
 │       ├── pages/                 # home, note detail, post, dashboard, admin…
-│       ├── lib/format.ts          # dates, levels, numbers
+│       ├── lib/                    # dates, levels, form guard, Firebase analytics
 │       └── index.css              # design system
 ├── docker-compose.yml             # MySQL 8.4 (local)
 └── package.json                   # convenience scripts
@@ -392,6 +399,36 @@ When a note is published (`POST /api/notes`) or an admin publishes an announceme
 - The webhook is registered automatically at startup when `TELEGRAM_BOT_TOKEN` is set, using `${PUBLIC_API_URL}/telegram/webhook` and the optional secret header.
 
 > **Resend sandbox:** until a sending domain is verified, Resend only delivers to the address that owns the Resend account. Email notifications to other students will fail with a `403` from Resend until `MAIL_FROM` uses a verified domain.
+
+### Analytics
+Firebase Analytics is optional and **disabled unless configured**. When the `VITE_FIREBASE_*` variables are present, the frontend lazily loads the Firebase SDK in a separate chunk and sends:
+
+- `page_view` for every client-side route change
+- `login` and `sign_up`
+- `note_publish`, `note_update` and `view_note`
+- `bookmark_add` and `bookmark_remove`
+- `announcement_publish` and `announcement_update`
+
+No emails, names, passwords or note contents are sent; events carry only IDs, roles and categories. If the variables are missing, an ad blocker blocks Firebase, or the browser is unsupported, the module silently no-ops so the app keeps working.
+
+To enable it:
+
+1. Create a project at [console.firebase.google.com](https://console.firebase.google.com/) and add a **Web** app.
+2. Open **Project settings → Your apps → SDK setup and configuration** and copy the config values.
+3. Add them to `frontend/.env` for local development, or to **Amplify → Hosting → Environment variables** for production:
+   ```env
+   VITE_FIREBASE_API_KEY=...
+   VITE_FIREBASE_AUTH_DOMAIN=...
+   VITE_FIREBASE_PROJECT_ID=...
+   VITE_FIREBASE_STORAGE_BUCKET=...
+   VITE_FIREBASE_MESSAGING_SENDER_ID=...
+   VITE_FIREBASE_APP_ID=...
+   VITE_FIREBASE_MEASUREMENT_ID=G-...
+   ```
+4. Enable Google Analytics in the Firebase project if prompted, then redeploy. Vite inlines these values at build time, so a rebuild is required.
+5. Open Firebase **Analytics → Realtime** or **DebugView** to confirm events arrive. For DebugView, load the app with `?debug_mode=true` or use the Google Analytics Debugger extension.
+
+> Firebase Analytics uses cookies/local storage and may require consent in some jurisdictions. Add a consent banner before enabling it for public traffic.
 
 ### Bot protection and rate limits
 
@@ -664,6 +701,18 @@ A successful log looks like:
 
 ```
 VITE_API_URL = https://opennote-abdul.duckdns.org/api
+```
+
+Optional Firebase Analytics variables (omit all of them to keep analytics off):
+
+```
+VITE_FIREBASE_API_KEY = ...
+VITE_FIREBASE_AUTH_DOMAIN = ...
+VITE_FIREBASE_PROJECT_ID = ...
+VITE_FIREBASE_STORAGE_BUCKET = ...
+VITE_FIREBASE_MESSAGING_SENDER_ID = ...
+VITE_FIREBASE_APP_ID = ...
+VITE_FIREBASE_MEASUREMENT_ID = G-...
 ```
 
 Rules:

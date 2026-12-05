@@ -20,6 +20,7 @@ import { Lightbox } from '../components/Lightbox';
 import { NoteCard } from '../components/NoteCard';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
+import { trackEvent } from '../lib/analytics';
 import { formatDateTime, formatNumber, formatRelative, levelLabel } from '../lib/format';
 
 export function NoteDetailPage() {
@@ -49,6 +50,11 @@ export function NoteDetailPage() {
       .then(({ note: loaded }) => {
         if (cancelled) return;
         setNote(loaded);
+        trackEvent('view_note', {
+          note_id: loaded.id,
+          department_id: loaded.departmentId ?? undefined,
+          note_type: loaded.noteType,
+        });
         if (loaded.departmentId) {
           api
             .get<Paginated<Note>>('/notes', { departmentId: loaded.departmentId, limit: 4 })
@@ -123,10 +129,12 @@ export function NoteDetailPage() {
       if (note.isBookmarked) {
         await api.delete(`/notes/${note.id}/bookmark`);
         setNote({ ...note, isBookmarked: false });
+        trackEvent('bookmark_remove', { note_id: note.id });
         notify('Removed from your saved notes.');
       } else {
         await api.post(`/notes/${note.id}/bookmark`);
         setNote({ ...note, isBookmarked: true });
+        trackEvent('bookmark_add', { note_id: note.id });
         notify('Saved to your dashboard.');
       }
     } catch (err) {

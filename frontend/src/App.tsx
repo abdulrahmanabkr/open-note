@@ -4,6 +4,7 @@ import { Layout } from './components/Layout';
 import { ProtectedRoute } from './components/ProtectedRoute';
 import { AuthProvider } from './context/AuthContext';
 import { ToastProvider } from './context/ToastContext';
+import { trackPageView } from './lib/analytics';
 import { AdminPage } from './pages/AdminPage';
 import { AnnouncementsPage } from './pages/AnnouncementsPage';
 import { CreateNotePage } from './pages/CreateNotePage';
@@ -33,12 +34,22 @@ function ScrollToTop() {
   return null;
 }
 
+/** Sends a Firebase page_view for every client-side route change. */
+function AnalyticsPageView() {
+  const { pathname, search } = useLocation();
+  useEffect(() => {
+    trackPageView(`${pathname}${search}`);
+  }, [pathname, search]);
+  return null;
+}
+
 export function App() {
   return (
     <BrowserRouter>
       <AuthProvider>
         <ToastProvider>
           <ScrollToTop />
+          <AnalyticsPageView />
           <Routes>
             <Route path="/login" element={<LoginPage />} />
             <Route path="/register" element={<RegisterPage />} />
