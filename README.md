@@ -401,7 +401,7 @@ When a note is published (`POST /api/notes`) or an admin publishes an announceme
 > **Resend sandbox:** until a sending domain is verified, Resend only delivers to the address that owns the Resend account. Email notifications to other students will fail with a `403` from Resend until `MAIL_FROM` uses a verified domain.
 
 ### Analytics
-Firebase Analytics is optional and **disabled unless configured**. When the `VITE_FIREBASE_*` variables are present, the frontend lazily loads the Firebase SDK in a separate chunk and sends:
+Firebase Analytics is enabled in production for the Firebase project **`opennote-61195`** (measurement ID `G-FYBEFG4KBC`). It stays **disabled automatically** when the config is absent, so other environments keep working without Firebase. When configured, the frontend lazily loads the Firebase SDK in a separate chunk and sends:
 
 - `page_view` for every client-side route change
 - `login` and `sign_up`
@@ -411,11 +411,13 @@ Firebase Analytics is optional and **disabled unless configured**. When the `VIT
 
 No emails, names, passwords or note contents are sent; events carry only IDs, roles and categories. If the variables are missing, an ad blocker blocks Firebase, or the browser is unsupported, the module silently no-ops so the app keeps working.
 
-To enable it:
+The production config is committed in [`frontend/.env.production`](frontend/.env.production). These are public client identifiers, not secrets. Amplify environment variables override the file if you ever need a different project.
+
+To use analytics in a different environment:
 
 1. Create a project at [console.firebase.google.com](https://console.firebase.google.com/) and add a **Web** app.
 2. Open **Project settings → Your apps → SDK setup and configuration** and copy the config values.
-3. Add them to `frontend/.env` for local development, or to **Amplify → Hosting → Environment variables** for production:
+3. Add them to `frontend/.env.local` for local development, or replace `frontend/.env.production` for a different production project:
    ```env
    VITE_FIREBASE_API_KEY=...
    VITE_FIREBASE_AUTH_DOMAIN=...
@@ -1160,6 +1162,7 @@ Then open **Profile → Notifications**, connect Telegram if enabled, publish a 
 | Email delivery | Resend, sender `OpenNote <onboarding@resend.dev>` (sandbox; only the Resend account owner can receive until a domain is verified) |
 | Notifications | Email on by default; Telegram opt-in via a bot deep link; publish and new-registration events are sent in the background |
 | Superadmins | `abdulrahmanabkr015@gmail.com` only; demo superadmin `admin@opennote.app` removed 2026-12-04 |
+| Analytics | Firebase project `opennote-61195`, measurement `G-FYBEFG4KBC`; config committed in `frontend/.env.production` |
 | Telegram bot | `@opennotebot`, webhook `https://opennote-abdul.duckdns.org/api/telegram/webhook` |
 | Process manager | pm2 7.1.2, unit `pm2-ec2-user.service` |
 | Certificate | Let's Encrypt, expires 2027-02-20, auto-renew enabled |
