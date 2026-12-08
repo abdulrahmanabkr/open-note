@@ -45,6 +45,16 @@ function detectDebugMode(): boolean {
 
 export const analyticsDebugMode = detectDebugMode();
 
+/**
+ * DebugView only lists hits that themselves carry `debug_mode`. gtag's
+ * config-level flag is not reliably copied onto hits (and Firebase's wrapper
+ * can drop it), so add it to every event while debug mode is on. Outside
+ * debug mode the params are returned untouched.
+ */
+function withDebugParams(params?: AnalyticsParams): AnalyticsParams | undefined {
+  return analyticsDebugMode ? { ...(params ?? {}), debug_mode: true } : params;
+}
+
 let analyticsPromise: Promise<Analytics | null> | null = null;
 
 /**
@@ -118,15 +128,16 @@ function loadAnalytics(): Promise<Analytics | null> {
 
 /** Records a custom event. Safe to call even when analytics is disabled. */
 export function trackEvent(name: string, params?: AnalyticsParams): void {
+  const eventParams = withDebugParams(params);
   void loadAnalytics().then(async (analytics) => {
     if (analyticsDebugMode) {
       // eslint-disable-next-line no-console
-      console.info('[analytics] event', name, params ?? {});
+      console.info('[analytics] event', name, eventParams ?? {});
     }
     if (!analytics) return;
     try {
       const { logEvent } = await import('firebase/analytics');
-      logEvent(analytics, name, params);
+      logEvent(analytics, name, eventParams);
     } catch (error) {
       // eslint-disable-next-line no-console
       console.warn(`[analytics] could not log "${name}":`, (error as Error).message);
@@ -144,11 +155,15 @@ export function trackPageView(path: string): void {
     if (!analytics) return;
     try {
       const { logEvent } = await import('firebase/analytics');
-      logEvent(analytics, 'page_view', {
-        page_path: path,
-        page_location: window.location.href,
-        page_title: document.title,
-      });
+      logEvent(
+        analytics,
+        'page_view',
+        withDebugParams({
+          page_path: path,
+          page_location: window.location.href,
+          page_title: document.title,
+        }),
+      );
     } catch (error) {
       // eslint-disable-next-line no-console
       console.warn('[analytics] could not log page_view:', (error as Error).message);
