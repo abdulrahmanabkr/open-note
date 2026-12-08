@@ -428,7 +428,7 @@ To use analytics in a different environment:
    VITE_FIREBASE_MEASUREMENT_ID=G-...
    ```
 4. Enable Google Analytics in the Firebase project if prompted, then redeploy. Vite inlines these values at build time, so a rebuild is required.
-5. Open Firebase **Analytics → Realtime** or **DebugView** to confirm events arrive. For DebugView, load the app with `?debug_mode=true` or use the Google Analytics Debugger extension.
+5. Open Firebase **Analytics → Realtime** or **DebugView** to confirm events arrive. DebugView only shows events from a browser with debug mode enabled: load the app with `?debug_mode=true` (or set `localStorage.setItem('debug_mode', 'true')`), keep that tab open, and then perform the action. The app also prints `[analytics]` events to the console in this mode. Events sent before debug mode was enabled do not appear retroactively.
 
 > Firebase Analytics uses cookies/local storage and may require consent in some jurisdictions. Add a consent banner before enabling it for public traffic.
 
@@ -1403,6 +1403,17 @@ That message comes from `fetch` throwing — it never received an HTTP response.
 | Email notification never arrives | Email toggle off, or Resend sandbox only allows the account owner | Enable email in Profile; verify a sending domain and update `MAIL_FROM` |
 | `[notify]` log shows failures | Provider rejected the address/message | The publish still succeeds; fix Resend/Telegram configuration and retry with a new post |
 | Note/announcement publish is slow | Delivery is backgrounded, but a slow provider can delay logs | Check `[notify]`/`[mail]`/`[telegram]` lines; publishing itself should return immediately |
+
+### Analytics
+
+| Symptom | Cause | Fix |
+| --- | --- | --- |
+| Event missing from DebugView | Debug mode was not enabled, or the event was sent before DebugView was opened | Load the app with `?debug_mode=true`, hard-refresh, keep the tab open, then perform the action again |
+| Event shows in Realtime but not DebugView | DebugView only includes debug-enabled sessions | Expected; use `?debug_mode=true` or the Google Analytics Debugger extension |
+| Console says `[analytics] disabled: the Firebase config is missing` | The build has no `VITE_FIREBASE_*` values | Check `frontend/.env.production` or the Amplify environment variables, then rebuild |
+| Console says `[analytics] not supported in this browser` | Cookies/storage are blocked, or the page is in a restricted iframe | Disable privacy mode/extensions, or use a normal browser tab |
+| `[analytics] Firebase Analytics could not start` | Ad blocker, CSP, or Firebase misconfiguration | Allow `google-analytics.com`/`firebaseinstallations.googleapis.com`, check the console error |
+| No events in DebugView or Realtime | Wrong Firebase project, Analytics not enabled, or an ad blocker | Confirm the project is `opennote-61195`, enable Google Analytics in Firebase, and disable blockers for the site |
 
 ### Uploads and proxying
 

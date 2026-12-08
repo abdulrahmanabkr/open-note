@@ -24,6 +24,27 @@ export const analyticsConfigured = Boolean(
 
 export type AnalyticsParams = Record<string, string | number | boolean | undefined>;
 
+/**
+ * DebugView only shows events from a browser that has analytics debug mode
+ * enabled. Support both the URL flag and a persisted localStorage flag so a
+ * normal session can be opted in without changing the production build.
+ */
+function detectDebugMode(): boolean {
+  try {
+    const params = new URLSearchParams(window.location.search);
+    const requested = params.get('debug_mode') ?? params.get('debug');
+    if (requested === 'true' || requested === '1') return true;
+    return (
+      window.localStorage.getItem('debug_mode') === 'true' ||
+      window.localStorage.getItem('opennote:analytics-debug') === 'true'
+    );
+  } catch {
+    return false;
+  }
+}
+
+export const analyticsDebugMode = detectDebugMode();
+
 let analyticsPromise: Promise<Analytics | null> | null = null;
 
 /**
@@ -31,7 +52,13 @@ let analyticsPromise: Promise<Analytics | null> | null = null;
  * is configured. Repeated calls share the same initialisation promise.
  */
 function loadAnalytics(): Promise<Analytics | null> {
-  if (!analyticsConfigured) return Promise.resolve(null);
+  if (!analyticsConfigured) {
+    if (analyticsDebugMode) {
+      // eslint-disable-next-line no-console
+      console.info('[analytics] disabled: the Firebase config is missing.');
+    }
+    return Promise.resolve(null);
+  }
 
   if (!analyticsPromise) {
     analyticsPromise = (async () => {
@@ -41,7 +68,13 @@ function loadAnalytics(): Promise<Analytics | null> {
           import('firebase/analytics'),
         ]);
 
-        if (!(await isSupported())) return null;
+        if (!(await isSupported())) {
+          if (analyticsDebugMode) {
+            // eslint-disable-next-line no-console
+            console.info('[analytics] not supported in this browser.');
+          }
+          return null;
+        }
 
         const app = getApps().some((candidate) => candidate.name === 'opennote')
           ? getApp('opennote')
@@ -59,7 +92,17 @@ function loadAnalytics(): Promise<Analytics | null> {
             );
 
         // The SPA reports its own page views, so disable the automatic one.
-        return initializeAnalytics(app, { config: { send_page_view: false } });
+        const analytics = initializeAnalytics(app, {
+          config: {
+            send_page_view: false,
+            ...(analyticsDebugMode ? { debug_mode: true } : {}),
+          },
+        });
+        if (analyticsDebugMode) {
+          // eslint-disable-next-line no-console
+          console.info('[analytics] Firebase Analytics is ready in debug mode.');
+        }
+        return analytics;
       } catch (error) {
         // Analytics must never break the app. Ad blockers and unsupported
         // browsers land here and are treated as "analytics unavailable".
@@ -76,6 +119,10 @@ function loadAnalytics(): Promise<Analytics | null> {
 /** Records a custom event. Safe to call even when analytics is disabled. */
 export function trackEvent(name: string, params?: AnalyticsParams): void {
   void loadAnalytics().then(async (analytics) => {
+    if (analyticsDebugMode) {
+      // eslint-disable-next-line no-console
+      console.info('[analytics] event', name, params ?? {});
+    }
     if (!analytics) return;
     try {
       const { logEvent } = await import('firebase/analytics');
@@ -90,6 +137,10 @@ export function trackEvent(name: string, params?: AnalyticsParams): void {
 /** Records a client-side route change as a page_view event. */
 export function trackPageView(path: string): void {
   void loadAnalytics().then(async (analytics) => {
+    if (analyticsDebugMode) {
+      // eslint-disable-next-line no-console
+      console.info('[analytics] page_view', path);
+    }
     if (!analytics) return;
     try {
       const { logEvent } = await import('firebase/analytics');
