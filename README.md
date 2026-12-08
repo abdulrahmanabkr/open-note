@@ -285,7 +285,8 @@ The no-key bot layer (form tokens, honeypot, login lockout) is **always on** and
 | `VITE_FIREBASE_MEASUREMENT_ID` | Optional. GA4 measurement ID (`G-…`); required to enable analytics. |
 
 Notes:
-- Vite inlines this value **at build time** — changing it requires a rebuild/redeploy.
+- Vite inlines these values **at build time** — changing any of them requires a rebuild/redeploy.
+- Production Firebase values are committed in `frontend/.env.production`. Leave the `VITE_FIREBASE_*` variables unset to keep analytics disabled.
 - `client.ts` strips the trailing `/api` to build absolute image URLs (`API_ORIGIN`), so the `/api` suffix is required.
 - The JWT is stored in `localStorage` under `opennote.token` and lasts 7 days.
 
@@ -401,23 +402,75 @@ When a note is published (`POST /api/notes`) or an admin publishes an announceme
 > **Resend sandbox:** until a sending domain is verified, Resend only delivers to the address that owns the Resend account. Email notifications to other students will fail with a `403` from Resend until `MAIL_FROM` uses a verified domain.
 
 ### Analytics
-Firebase Analytics is enabled in production for the Firebase project **`opennote-61195`** (measurement ID `G-FYBEFG4KBC`). It stays **disabled automatically** when the config is absent, so other environments keep working without Firebase. When configured, the frontend lazily loads the Firebase SDK in a separate chunk and sends:
 
-- `page_view` for every client-side route change
-- `login` and `sign_up`
-- `note_publish`, `note_update` and `view_note`
-- `bookmark_add` and `bookmark_remove`
-- `announcement_publish` and `announcement_update`
+OpenNote sends Google Analytics 4 events through Firebase Analytics. Analytics is **optional and inert by default**: it only initialises when all four required values (`VITE_FIREBASE_API_KEY`, `VITE_FIREBASE_PROJECT_ID`, `VITE_FIREBASE_APP_ID`, `VITE_FIREBASE_MEASUREMENT_ID`) are present. If the config is missing, an ad blocker blocks the SDK, or the browser is unsupported, the module becomes a no-op and the app keeps working normally.
 
-No emails, names, passwords or note contents are sent; events carry only IDs, roles and categories. If the variables are missing, an ad blocker blocks Firebase, or the browser is unsupported, the module silently no-ops so the app keeps working.
+Production settings:
 
-The production config is committed in [`frontend/.env.production`](frontend/.env.production). These are public client identifiers, not secrets. Amplify environment variables override the file if you ever need a different project.
+| Setting | Value |
+| --- | --- |
+| Firebase project | `opennote-61195` |
+| Firebase web app ID | `1:1029913576800:web:9a1c2942e9edc2a73b8a05` |
+| GA4 measurement ID | `G-FYBEFG4KBC` |
+| Config file | [`frontend/.env.production`](frontend/.env.production) |
 
-To use analytics in a different environment:
+The values in `.env.production` are public client identifiers, not secrets. Amplify environment variables override the file if a different project is ever needed. Vite inlines these values at **build time**, so changing them requires a rebuild/redeploy.
+
+#### Events tracked
+
+| Event | Fired when |
+| --- | --- |
+| `page_view` | The SPA route changes |
+| `login`, `sign_up` | A user signs in or completes registration |
+| `note_publish`, `note_update` | A note is created or edited |
+| `view_note` | A note detail page loads |
+| `bookmark_add`, `bookmark_remove` | A note is saved or unsaved |
+| `announcement_publish`, `announcement_update` | An admin publishes or edits a noticeboard update |
+
+No emails, names, passwords, or note contents are sent. Events carry only IDs, roles, categories, and page paths.
+
+#### Debug mode and DebugView
+
+DebugView only lists hits that carry a debug flag. OpenNote supports two ways to enable it:
+
+- **One session:** open the app with `?debug_mode=true` (or `?debug=1`).
+- **Persistent:** run `localStorage.setItem('debug_mode', 'true')` in the console and reload. Turn it off with `localStorage.removeItem('debug_mode')`.
+
+While debug mode is on, every event includes `debug_mode: true`, which GA sends as `ep.debug_mode=true`, and the console prints `[analytics] …` lines such as:
+
+```
+[analytics] Firebase Analytics is ready in debug mode.
+[analytics] event announcement_publish { category: "school", debug_mode: true }
+```
+
+> **Implementation detail — keep this when editing analytics code:** the debug flag is attached to each event by `withDebugParams()` in [`frontend/src/lib/analytics.ts`](frontend/src/lib/analytics.ts), not only to the SDK config. In this Firebase SDK version, config-level `debug_mode` is not reliably copied onto outgoing hits, so a config-only setup leaves DebugView empty even though Realtime receives data.
+
+#### Verify analytics end to end
+
+1. Open the app with `?debug_mode=true` after a hard refresh, or in a fresh tab.
+2. **Console:** confirm `[analytics] Firebase Analytics is ready in debug mode.`
+3. **Network:** filter for `collect`.
+4. Perform an action (navigate, sign in, or post an announcement).
+5. Select a `collect` request and confirm:
+   - it targets `region1.google-analytics.com/g/collect` (or `google-analytics.com/g/collect`)
+   - the body contains `ep.debug_mode=true`
+   - the response is `204`
+6. Open GA4/Firebase **Analytics → DebugView**, select the current device, and wait up to ~30 seconds.
+
+DebugView is **not retroactive**: events sent before debug mode was enabled will not appear. Realtime reports show ordinary traffic even when DebugView is empty.
+
+Useful console check:
+
+```js
+// gtag should be a function and dataLayer should contain the config + events
+console.log(typeof window.gtag, window.dataLayer);
+```
+
+#### Use a different Firebase project
 
 1. Create a project at [console.firebase.google.com](https://console.firebase.google.com/) and add a **Web** app.
 2. Open **Project settings → Your apps → SDK setup and configuration** and copy the config values.
-3. Add them to `frontend/.env.local` for local development, or replace `frontend/.env.production` for a different production project:
+3. Put them in `frontend/.env.local` for local development, or replace `frontend/.env.production` for production:
    ```env
    VITE_FIREBASE_API_KEY=...
    VITE_FIREBASE_AUTH_DOMAIN=...
@@ -427,10 +480,8 @@ To use analytics in a different environment:
    VITE_FIREBASE_APP_ID=...
    VITE_FIREBASE_MEASUREMENT_ID=G-...
    ```
-4. Enable Google Analytics in the Firebase project if prompted, then redeploy. Vite inlines these values at build time, so a rebuild is required.
-5. Open Firebase **Analytics → Realtime** or **DebugView** to confirm events arrive. DebugView only lists hits that themselves carry a debug flag, so load the app with `?debug_mode=true` (or set `localStorage.setItem('debug_mode', 'true')`), keep that tab open, and then perform the action. In debug mode the app adds `debug_mode: true` to every event, which GA sends as `ep.debug_mode=true`; confirm it in DevTools → Network by filtering `collect` and checking the request body. The app also prints `[analytics]` events to the console. Events sent before debug mode was enabled do not appear retroactively.
-
-> Attaching `debug_mode` to each event is deliberate: gtag's config-level `debug_mode` is not reliably copied onto outgoing hits (Firebase's wrapper can drop it), so a config-only implementation leaves DebugView empty even though Realtime fills up.
+4. Enable Google Analytics in the Firebase project if prompted, then rebuild/redeploy.
+5. Repeat the verification steps above.
 
 > Firebase Analytics uses cookies/local storage and may require consent in some jurisdictions. Add a consent banner before enabling it for public traffic.
 
@@ -1164,7 +1215,7 @@ Then open **Profile → Notifications**, connect Telegram if enabled, publish a 
 | Email delivery | Resend, sender `OpenNote <onboarding@resend.dev>` (sandbox; only the Resend account owner can receive until a domain is verified) |
 | Notifications | Email on by default; Telegram opt-in via a bot deep link; publish and new-registration events are sent in the background |
 | Superadmins | `abdulrahmanabkr015@gmail.com` only; demo superadmin `admin@opennote.app` removed 2026-12-04 |
-| Analytics | Firebase project `opennote-61195`, measurement `G-FYBEFG4KBC`; config committed in `frontend/.env.production` |
+| Analytics | Firebase project `opennote-61195`, measurement `G-FYBEFG4KBC`; config committed in `frontend/.env.production`; DebugView uses per-event `debug_mode` (commit `d547221`), verified 2026-12-08 with a `204` `collect` response containing `ep.debug_mode=true` |
 | Telegram bot | `@opennotebot`, webhook `https://opennote-abdul.duckdns.org/api/telegram/webhook` |
 | Process manager | pm2 7.1.2, unit `pm2-ec2-user.service` |
 | Certificate | Let's Encrypt, expires 2027-02-20, auto-renew enabled |
@@ -1408,17 +1459,23 @@ That message comes from `fetch` throwing — it never received an HTTP response.
 
 ### Analytics
 
+Start with the [verification checklist](#verify-analytics-end-to-end). The rows below cover the remaining cases.
+
 | Symptom | Cause | Fix |
 | --- | --- | --- |
-| Event missing from DebugView | Debug mode was not enabled, the event was sent before DebugView was opened, or the hit lacks the debug flag | Load the app with `?debug_mode=true`, hard-refresh, keep the tab open, then perform the action again. In DevTools → Network, filter `collect` and confirm the request body contains `ep.debug_mode=true` |
-| Event shows in Realtime but not DebugView | DebugView only includes hits carrying a debug flag | Load with `?debug_mode=true`; the app then attaches `debug_mode: true` to every event |
+| Event missing from DebugView | Debug mode was off, the event was sent before DebugView opened, or the hit has no debug flag | Load with `?debug_mode=true`, hard-refresh, keep the tab open, then retry. In DevTools → Network → filter `collect`, confirm the body contains `ep.debug_mode=true` |
+| `collect` requests have no `ep.debug_mode` | The browser is still running an older bundle, or the page was not loaded with the debug flag | Confirm the asset hash in DevTools → Network matches the latest deploy; close all site tabs, open a fresh `?debug_mode=true` URL, then retry |
+| Console still shows an old `index-*.js` hash | Stale cache after a deploy | Close every tab for the site, use a new incognito/guest window, or hard-refresh with `Ctrl+Shift+R` |
+| Event shows in Realtime but not DebugView | DebugView only includes hits carrying a debug flag | Load with `?debug_mode=true`; the app then adds `debug_mode: true` to every event |
+| No `collect` requests at all | A browser extension, ad blocker, VPN, or network filter is blocking GA | Disable extensions/blockers for the site, try a clean profile, and check that `gtag/js` and `firebaseinstallations.googleapis.com` load |
+| DebugView shows another device | The wrong debug device is selected | Pick the device matching the browser you are testing |
 | Console says `[analytics] disabled: the Firebase config is missing` | The build has no `VITE_FIREBASE_*` values | Check `frontend/.env.production` or the Amplify environment variables, then rebuild |
 | Console says `[analytics] not supported in this browser` | Cookies/storage are blocked, or the page is in a restricted iframe | Disable privacy mode/extensions, or use a normal browser tab |
 | `[analytics] Firebase Analytics could not start` | Ad blocker, CSP, or Firebase misconfiguration | Allow `google-analytics.com`/`firebaseinstallations.googleapis.com`, check the console error |
-| No events in DebugView or Realtime | Wrong Firebase project, Analytics not enabled, or an ad blocker | Confirm the project is `opennote-61195`, enable Google Analytics in Firebase, and disable blockers for the site |
+| No events in DebugView or Realtime | Wrong Firebase property, Analytics not enabled, or an ad blocker | Confirm `G-FYBEFG4KBC` under GA4 **Admin → Data streams**, enable Google Analytics in Firebase, and disable blockers |
 | Console shows `chrome-extension://…/executors/200.js` and `reading 'M_ID'` on every request | **Urban VPN Proxy** (extension ID `eppiocemhmnlbhjplcgkofciiegomcon`) wraps `fetch`/XHR and its tracker blocking can drop Analytics requests | Disable Urban VPN for the site (or pause its Advanced Protection), or retest in a clean profile/incognito window with extensions off |
 
-> **Known extension conflict:** the `M_ID` error is thrown by Urban VPN Proxy's `executors/200.js`, not by OpenNote. It is harmless to the app but can prevent `google-analytics.com` and `firebaseinstallations.googleapis.com` requests from completing. If DebugView stays empty while that error appears, disable Urban VPN and hard-refresh with `?debug_mode=true`.
+> **Known extension conflict:** the `M_ID` error is thrown by Urban VPN Proxy's `executors/200.js`, not by OpenNote. It does not break the app by itself, but the same extension can block `google-analytics.com` and `firebaseinstallations.googleapis.com`. If DebugView stays empty while that error appears, disable Urban VPN, hard-refresh with `?debug_mode=true`, and confirm the `collect` body contains `ep.debug_mode=true`.
 
 ### Uploads and proxying
 
@@ -1500,6 +1557,7 @@ A `t3.small` upgrade adds roughly $7/month.
 - **Email deliverability depends on Resend.** Production requires a verified sending domain; the shared `onboarding@resend.dev` sender only reaches the Resend account owner. Verification mail can still land in spam, so users are told to check that folder.
 - **Notifications are best-effort.** Delivery runs after the publish response with no retry queue or outbox; a provider outage or process restart can drop individual messages. Add a durable queue before relying on notifications for critical updates.
 - **Telegram requires a bot.** The administrator must create a bot with @BotFather and keep the webhook reachable over public HTTPS. Users without Telegram still receive email.
+- **Analytics is best-effort and needs a consent review.** Ad blockers, VPNs (Urban VPN is a known offender), privacy browsers, and network filters can drop GA hits. DebugView only shows hits carrying the per-event `debug_mode` flag, while ordinary traffic still reaches Realtime. A consent banner is not implemented yet.
 - **Rate limits and login lockouts are in-memory.** They reset on restart and are not shared between instances; move them to Redis before running more than one API process.
 - **The no-key layer is best-effort.** Form tokens, timing checks and honeypots stop naive spam bots, but a determined attacker can fetch a token, wait a second, and post. Turnstile is the stronger option when real abuse appears.
 - **Turnstile needs Cloudflare.** If Cloudflare's verification endpoint is unreachable, protected forms fail closed with a 503. The widget also requires JavaScript and a modern browser.
