@@ -1414,6 +1414,9 @@ That message comes from `fetch` throwing — it never received an HTTP response.
 | Console says `[analytics] not supported in this browser` | Cookies/storage are blocked, or the page is in a restricted iframe | Disable privacy mode/extensions, or use a normal browser tab |
 | `[analytics] Firebase Analytics could not start` | Ad blocker, CSP, or Firebase misconfiguration | Allow `google-analytics.com`/`firebaseinstallations.googleapis.com`, check the console error |
 | No events in DebugView or Realtime | Wrong Firebase project, Analytics not enabled, or an ad blocker | Confirm the project is `opennote-61195`, enable Google Analytics in Firebase, and disable blockers for the site |
+| Console shows `chrome-extension://…/executors/200.js` and `reading 'M_ID'` on every request | **Urban VPN Proxy** (extension ID `eppiocemhmnlbhjplcgkofciiegomcon`) wraps `fetch`/XHR and its tracker blocking can drop Analytics requests | Disable Urban VPN for the site (or pause its Advanced Protection), or retest in a clean profile/incognito window with extensions off |
+
+> **Known extension conflict:** the `M_ID` error is thrown by Urban VPN Proxy's `executors/200.js`, not by OpenNote. It is harmless to the app but can prevent `google-analytics.com` and `firebaseinstallations.googleapis.com` requests from completing. If DebugView stays empty while that error appears, disable Urban VPN and hard-refresh with `?debug_mode=true`.
 
 ### Uploads and proxying
 
