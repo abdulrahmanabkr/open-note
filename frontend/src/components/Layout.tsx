@@ -17,7 +17,7 @@ import {
 
 function Brand() {
   return (
-    <Link to="/" className="brand" aria-label="OpenNote home">
+    <Link to="/" className="brand" aria-label="NoteSpace home">
       <span className="brand__mark" aria-hidden="true">
         <svg viewBox="0 0 40 40" width="34" height="34">
           <rect width="40" height="40" rx="11" fill="currentColor" />
@@ -27,7 +27,7 @@ function Brand() {
         </svg>
       </span>
       <span className="brand__text">
-        Open<span>Note</span>
+        Note<span>Space</span>
       </span>
     </Link>
   );
@@ -137,7 +137,7 @@ export function Layout() {
                   Log in
                 </Link>
                 <Link to="/register" className="btn btn--primary btn--sm">
-                  Join<span className="site-header__join-suffix"> OpenNote</span>
+                  Join<span className="site-header__join-suffix"> NoteSpace</span>
                 </Link>
               </div>
             )}
@@ -181,7 +181,7 @@ export function Layout() {
           </div>
         </div>
         <div className="container site-footer__base">
-          <span>© {new Date().getFullYear()} OpenNote. Built for the campus community.</span>
+          <span>© {new Date().getFullYear()} NoteSpace. Built for the campus community.</span>
           <span>Be kind. Cite your sources. Share what helped you.</span>
         </div>
       </footer>

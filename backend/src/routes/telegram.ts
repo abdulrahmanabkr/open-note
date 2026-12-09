@@ -21,9 +21,9 @@ interface TelegramUpdate {
 
 function helpText(): string {
   return [
-    'OpenNote bot',
+    'NoteSpace bot',
     '',
-    'Use the “Connect Telegram” button on your OpenNote profile to link this chat.',
+    'Use the “Connect Telegram” button on your NoteSpace profile to link this chat.',
     'After linking, you will receive a message when a new note or announcement is published.',
     '',
     `/stop — pause Telegram notifications`,
@@ -72,7 +72,7 @@ telegramRouter.post('/webhook', async (req, res) => {
       if (!user) {
         await sendTelegramMessage(
           chatId,
-          'This connection link is invalid or has expired. Open your OpenNote profile and generate a new one.',
+          'This connection link is invalid or has expired. Open your NoteSpace profile and generate a new one.',
         );
         return;
       }
@@ -84,7 +84,7 @@ telegramRouter.post('/webhook', async (req, res) => {
       if (taken[0]) {
         await sendTelegramMessage(
           chatId,
-          'This Telegram account is already connected to another OpenNote account. Disconnect it there first.',
+          'This Telegram account is already connected to another NoteSpace account. Disconnect it there first.',
         );
         return;
       }
@@ -105,7 +105,7 @@ telegramRouter.post('/webhook', async (req, res) => {
       await sendTelegramMessage(
         chatId,
         [
-          `✅ Telegram connected to OpenNote${username ? ` (@${username})` : ''}.`,
+          `✅ Telegram connected to NoteSpace${username ? ` (@${username})` : ''}.`,
           '',
           'You will now get a message when a new note or announcement is published.',
           `Manage notifications: ${config.appUrl}/profile#notifications`,
@@ -136,7 +136,7 @@ telegramRouter.post('/webhook', async (req, res) => {
       await pool.execute('UPDATE users SET notify_telegram = 0 WHERE telegram_chat_id = ?', [chatId]);
       await sendTelegramMessage(
         chatId,
-        'Telegram notifications are paused. Turn them back on from your OpenNote profile whenever you want.',
+        'Telegram notifications are paused. Turn them back on from your NoteSpace profile whenever you want.',
       );
       return;
     }

@@ -82,7 +82,7 @@ export function AnnouncementsPage() {
         <div>
           <span className="eyebrow">Noticeboard</span>
           <h1>Campus announcements</h1>
-          <p>Official school updates, educational opportunities and verified offers — posted by OpenNote admins.</p>
+          <p>Official school updates, educational opportunities and verified offers — posted by NoteSpace admins.</p>
         </div>
         {isAdmin ? (
           <Link to="/admin?tab=announcements" className="btn btn--primary">

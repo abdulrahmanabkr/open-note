@@ -31,7 +31,7 @@ export function ProtectedRoute({ roles }: { roles?: Role[] }) {
             <ShieldIcon size={34} />
           </span>
           <h1>Admins only</h1>
-          <p>This area is reserved for OpenNote administrators. If you believe you should have access, contact student affairs.</p>
+          <p>This area is reserved for NoteSpace administrators. If you believe you should have access, contact student affairs.</p>
           <Link to="/" className="btn btn--primary">
             Back to notes
           </Link>

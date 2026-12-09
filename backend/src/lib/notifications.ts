@@ -147,7 +147,7 @@ export async function notifyNewNote(noteId: number): Promise<void> {
     ].filter((line) => line && line.trim().length > 0);
 
     const telegramText = [
-      '📚 New note on OpenNote',
+      '📚 New note on NoteSpace',
       '',
       note.title,
       note.subject + (note.course_code ? ` · ${note.course_code}` : ''),
@@ -165,7 +165,7 @@ export async function notifyNewNote(noteId: number): Promise<void> {
       {
         subject: `New note: ${note.title}`,
         heading: 'A new note was published',
-        intro: `${note.publisher_name} shared a new note on OpenNote.`,
+        intro: `${note.publisher_name} shared a new note on NoteSpace.`,
         lines: details,
         ctaLabel: 'Open the note',
         ctaUrl: url,
@@ -205,7 +205,7 @@ export async function notifyNewAnnouncement(announcementId: number): Promise<voi
     const details = [categoryLabel, excerpt(announcement.body)].filter((line) => line.trim().length > 0);
 
     const telegramText = [
-      '📣 New announcement on OpenNote',
+      '📣 New announcement on NoteSpace',
       '',
       announcement.title,
       categoryLabel,
@@ -222,8 +222,8 @@ export async function notifyNewAnnouncement(announcementId: number): Promise<voi
         subject: `Announcement: ${announcement.title}`,
         heading: 'A new announcement was posted',
         intro: announcement.author_name
-          ? `${announcement.author_name} posted an update for the OpenNote community.`
-          : 'An update was posted for the OpenNote community.',
+          ? `${announcement.author_name} posted an update for the NoteSpace community.`
+          : 'An update was posted for the NoteSpace community.',
         lines: details,
         ctaLabel: 'Read the announcement',
         ctaUrl: url,
@@ -279,7 +279,7 @@ export async function notifyNewRegistration(userId: number): Promise<void> {
 
     const url = `${config.appUrl}/admin`;
     const telegramText = [
-      '🆕 New OpenNote registration',
+      '🆕 New NoteSpace registration',
       '',
       registration.full_name,
       ...details,
@@ -291,9 +291,9 @@ export async function notifyNewRegistration(userId: number): Promise<void> {
       `registration ${registration.id}`,
       recipients,
       {
-        subject: `New OpenNote registration: ${registration.full_name}`,
+        subject: `New NoteSpace registration: ${registration.full_name}`,
         heading: 'A new student registered',
-        intro: `${registration.full_name} just created an OpenNote account. Only superadmins receive this alert.`,
+        intro: `${registration.full_name} just created an NoteSpace account. Only superadmins receive this alert.`,
         lines: details,
         ctaLabel: 'Review users',
         ctaUrl: url,

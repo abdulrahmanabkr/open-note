@@ -4,7 +4,7 @@
   <circle cx="88" cy="75" r="30" fill="#f2b544"/>
   <path d="M78 61h20a6 6 0 0 1 6 6v26l-16-7-16 7V67a6 6 0 0 1 6-6z" fill="#5a2e1c"/>
   <text x="140" y="68" font-family="Georgia, 'Times New Roman', serif" font-size="34" fill="#ffffff">Revision Questions</text>
-  <text x="140" y="106" font-family="Helvetica, Arial, sans-serif" font-size="22" fill="#e3c6b3" letter-spacing="1">OPENNOTE · LECTURE SERIES · PAGE 3</text>
+  <text x="140" y="106" font-family="Helvetica, Arial, sans-serif" font-size="22" fill="#e3c6b3" letter-spacing="1">NOTESPACE · LECTURE SERIES · PAGE 3</text>
 
   <text x="90" y="235" font-family="Helvetica, Arial, sans-serif" font-size="20" fill="#c26b2c" letter-spacing="3">TEST YOURSELF</text>
   <text x="90" y="305" font-family="Georgia, 'Times New Roman', serif" font-size="46" fill="#16221f">Five questions, no notes</text>
@@ -52,6 +52,6 @@
 
   <text x="90" y="1490" font-family="Helvetica, Arial, sans-serif" font-size="19" fill="#85938f">Total: 26 marks · Suggested time: 45 minutes</text>
   <rect x="90" y="1510" width="1020" height="2" fill="#dfe7e4"/>
-  <text x="90" y="1552" font-family="Helvetica, Arial, sans-serif" font-size="19" fill="#85938f">Shared on OpenNote · Sample preview</text>
+  <text x="90" y="1552" font-family="Helvetica, Arial, sans-serif" font-size="19" fill="#85938f">Shared on NoteSpace · Sample preview</text>
   <text x="1110" y="1552" text-anchor="end" font-family="Helvetica, Arial, sans-serif" font-size="19" fill="#85938f">3 / 3</text>
 </svg>

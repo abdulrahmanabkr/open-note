@@ -2,7 +2,7 @@
   "name": "opennote",
   "private": true,
   "version": "1.0.0",
-  "description": "OpenNote — a campus note-sharing platform for students and admins.",
+  "description": "NoteSpace — a campus note-sharing platform for students and admins.",
   "scripts": {
     "install:all": "npm install --prefix backend && npm install --prefix frontend",
     "db:init": "npm run db:init --prefix backend",

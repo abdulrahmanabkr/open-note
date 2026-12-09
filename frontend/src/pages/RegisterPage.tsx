@@ -157,7 +157,7 @@ export function RegisterPage() {
               </svg>
             </span>
             <span className="brand__text">
-              Open<span>Note</span>
+              Note<span>Space</span>
             </span>
           </Link>
           <span className="eyebrow eyebrow--light">Join the library</span>
@@ -229,7 +229,7 @@ export function RegisterPage() {
           ) : (
             <>
           <span className="eyebrow">Create your account</span>
-          <h2>Join OpenNote</h2>
+          <h2>Join NoteSpace</h2>
           <p className="muted">Takes less than a minute. Your details appear on notes you publish.</p>
 
           {error ? (

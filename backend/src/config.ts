@@ -25,7 +25,7 @@ export const config = {
   },
   mail: {
     resendApiKey: process.env.RESEND_API_KEY ?? '',
-    from: process.env.MAIL_FROM ?? 'OpenNote <onboarding@resend.dev>',
+    from: process.env.MAIL_FROM ?? 'NoteSpace <onboarding@resend.dev>',
   },
   telegram: {
     botToken: process.env.TELEGRAM_BOT_TOKEN ?? '',

@@ -128,7 +128,7 @@ export function HomePage() {
               <em>one shared library.</em>
             </h1>
             <p>
-              OpenNote is where students post the notes that actually helped them — lecture notes, handouts and
+              NoteSpace is where students post the notes that actually helped them — lecture notes, handouts and
               past questions — so the next person does not have to start from scratch.
             </p>
 
@@ -189,7 +189,7 @@ export function HomePage() {
             </div>
           </div>
 
-          <aside className="hero__aside" aria-label="Why OpenNote">
+          <aside className="hero__aside" aria-label="Why NoteSpace">
             <div className="hero-card">
               <span className="hero-card__icon">
                 <BookIcon size={22} />

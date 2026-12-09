@@ -1,5 +1,5 @@
 /**
- * OpenNote API smoke test.
+ * NoteSpace API smoke test.
  *
  * Start the API first, then run:
  *   API_URL=http://localhost:4000 npm run smoke

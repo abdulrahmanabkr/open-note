@@ -57,7 +57,7 @@ export function LoginPage() {
         websiteUrl: honeypotRef.current?.value ?? '',
       });
       trackEvent('login', { method: 'email' });
-      notify('Welcome back to OpenNote.');
+      notify('Welcome back to NoteSpace.');
       navigate(next, { replace: true });
     } catch (err) {
       refreshFormToken();
@@ -109,7 +109,7 @@ export function LoginPage() {
               </svg>
             </span>
             <span className="brand__text">
-              Open<span>Note</span>
+              Note<span>Space</span>
             </span>
           </Link>
           <span className="eyebrow eyebrow--light">One campus library</span>
@@ -131,7 +131,7 @@ export function LoginPage() {
           </ul>
         </div>
         <blockquote>
-          “The notes are already out there. OpenNote just makes sure the next person can find them.”
+          “The notes are already out there. NoteSpace just makes sure the next person can find them.”
           <cite>— Zara, 300L Computer Science</cite>
         </blockquote>
       </aside>
@@ -139,7 +139,7 @@ export function LoginPage() {
       <section className="auth__panel">
         <div className="auth__form">
           <span className="eyebrow">Welcome back</span>
-          <h2>Log in to OpenNote</h2>
+          <h2>Log in to NoteSpace</h2>
           <p className="muted">Use the email you registered with.</p>
 
           {needsVerification ? (
