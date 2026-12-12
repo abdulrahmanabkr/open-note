@@ -85,7 +85,7 @@ export function ProfilePage() {
   if (!user) return null;
 
   const school = taxonomy?.schools.find((item) => String(item.id) === form.schoolId);
-  const departments = school ? school.departments : (taxonomy?.schools ?? []).flatMap((item) => item.departments);
+  const departments = school?.departments ?? [];
 
   const set = (key: keyof typeof form, value: string) => setForm((current) => ({ ...current, [key]: value }));
 
@@ -93,6 +93,15 @@ export function ProfilePage() {
     event.preventDefault();
     setSaving(true);
     setError(null);
+    if (
+      form.schoolId &&
+      form.departmentId &&
+      !departments.some((department) => String(department.id) === form.departmentId)
+    ) {
+      setError('Pick a department in the selected school.');
+      setSaving(false);
+      return;
+    }
     try {
       const data = await api.patch<{ user: User }>('/auth/me', {
         fullName: form.fullName.trim(),
@@ -314,8 +323,8 @@ export function ProfilePage() {
 
               <label className="field">
                 <span className="field__label">Department</span>
-                <select value={form.departmentId} onChange={(event) => set('departmentId', event.target.value)}>
-                  <option value="">Select a department</option>
+                <select value={form.departmentId} onChange={(event) => set('departmentId', event.target.value)} disabled={!form.schoolId}>
+                  <option value="">{form.schoolId ? 'Select a department' : 'Select your school first'}</option>
                   {departments.map((department) => (
                     <option key={department.id} value={department.id}>
                       {department.name}

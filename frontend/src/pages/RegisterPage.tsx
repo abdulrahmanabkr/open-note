@@ -56,7 +56,7 @@ export function RegisterPage() {
   }
 
   const school = taxonomy?.schools.find((item) => String(item.id) === form.schoolId);
-  const departments = school ? school.departments : (taxonomy?.schools ?? []).flatMap((item) => item.departments);
+  const departments = school?.departments ?? [];
 
   const set = (key: keyof typeof form, value: string) => {
     setForm((current) => ({ ...current, [key]: value }));
@@ -73,6 +73,13 @@ export function RegisterPage() {
     if (!form.schoolId) nextErrors.schoolId = 'Select your school or faculty.';
     if (!form.departmentId) nextErrors.departmentId = 'Select your department.';
     if (!form.level) nextErrors.level = 'Select your level.';
+    if (
+      form.schoolId &&
+      form.departmentId &&
+      !departments.some((department) => String(department.id) === form.departmentId)
+    ) {
+      nextErrors.departmentId = 'Pick a department in the selected school.';
+    }
 
     if (Object.keys(nextErrors).length > 0) {
       setErrors(nextErrors);
@@ -310,8 +317,8 @@ export function RegisterPage() {
 
               <label className={`field ${errors.departmentId ? 'field--error' : ''}`}>
                 <span className="field__label">Department</span>
-                <select value={form.departmentId} onChange={(event) => set('departmentId', event.target.value)}>
-                  <option value="">Select your department</option>
+                <select value={form.departmentId} onChange={(event) => set('departmentId', event.target.value)} disabled={!form.schoolId}>
+                  <option value="">{form.schoolId ? 'Select your department' : 'Select your school first'}</option>
                   {departments.map((department) => (
                     <option key={department.id} value={department.id}>
                       {department.name}

@@ -15,3 +15,12 @@ frontend:
   cache:
     paths:
       - frontend/node_modules/**/*
+  # index.html must never be served stale from a shared cache: it references
+  # hashed assets that are replaced on every deploy. Browsers already get
+  # max-age=0, but Amplify's default s-maxage=31536000 lets CDN edges serve
+  # an old index.html (pointing at deleted CSS/JS) for up to a year.
+  customHeaders:
+    - pattern: "/index.html"
+      headers:
+        - key: "Cache-Control"
+          value: "public, max-age=0, s-maxage=0, must-revalidate"
