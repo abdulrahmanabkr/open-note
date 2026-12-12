@@ -13,7 +13,7 @@ Built with **React + TypeScript** (frontend), **Node.js + Express** (backend) an
 | API (EC2 + nginx) | <https://opennote-abdul.duckdns.org/api> |
 | Health check | <https://opennote-abdul.duckdns.org/api/health> |
 
-> **Branding note.** The product is presented as **CampusNotes** (previously OpenNote, then NoteSpace — the public web domain is `campusnotes.app`, a Namecheap domain connected to Amplify as a manual/external-DNS custom domain; `www` is canonical and the root redirects to it). Some production identifiers intentionally keep the historical `opennote` spelling — the API hostname `opennote-abdul.duckdns.org`, the database and user `opennote`, the PM2 process `opennote-api`, the repository `open-note`, the Firebase project `opennote-61195`, the `localStorage` key `opennote.token`, and the demo `@opennote.app` accounts. These are infrastructure and compatibility identifiers, not user-facing branding; renaming them would require coordinated DNS, database, authentication and deployment changes.
+> **Branding note.** The product is presented as **CampusNotes** (previously OpenNote, then NoteSpace — the public web domain is `campusnotes.app`, a Namecheap domain connected to Amplify as a manual/external-DNS custom domain; both the root and `www` serve the same app, with `www` as the canonical address used in links). Some production identifiers intentionally keep the historical `opennote` spelling — the API hostname `opennote-abdul.duckdns.org`, the database and user `opennote`, the PM2 process `opennote-api`, the repository `open-note`, the Firebase project `opennote-61195`, the `localStorage` key `opennote.token`, and the demo `@opennote.app` accounts. These are infrastructure and compatibility identifiers, not user-facing branding; renaming them would require coordinated DNS, database, authentication and deployment changes.
 
 ---
 
@@ -1206,7 +1206,7 @@ Then open **Profile → Notifications**, connect Telegram if enabled, publish a 
 | --- | --- |
 | Amplify app ID | `d31yx1pzrkrp7o` |
 | Amplify URL | `https://main.d31yx1pzrkrp7o.amplifyapp.com` |
-| Custom domain | `campusnotes.app` (Namecheap registrar/DNS, Amplify manual external-DNS custom domain; `www` canonical, root redirects to `www`) |
+| Custom domain | `campusnotes.app` (Namecheap registrar/DNS, Amplify manual external-DNS custom domain; root and `www` both serve the app, `www` canonical in links) |
 | AWS region / AZ | `eu-north-1` / `eu-north-1b` |
 | EC2 instance | `i-052e732064f7b8ff2` (t3.micro, Amazon Linux 2023.12) |
 | Elastic IP | `13.62.101.92` |
@@ -1231,7 +1231,7 @@ Then open **Profile → Notifications**, connect Telegram if enabled, publish a 
 | --- | --- | --- | --- |
 | `CNAME` | `_490d510626360c5a9f196fd12814bd87` | `_589683d317768389a48b2f4b94eed88f.wzccmgtwzk.acm-validations.aws` | ACM certificate validation — **never delete** (needed for auto-renewal) |
 | `CNAME` | `www` | `d11gfb504ccix.cloudfront.net` | Serves `www.campusnotes.app` (canonical) |
-| `ALIAS` | `@` | `d11gfb504ccix.cloudfront.net` | Root `campusnotes.app`, redirected by Amplify to `www` |
+| `ALIAS` | `@` | `d11gfb504ccix.cloudfront.net` | Root `campusnotes.app` (serves the same app; canonical links use `www`) |
 
 Backend `.env` matches: `APP_URL=https://www.campusnotes.app` and `CLIENT_ORIGIN` allows `https://www.campusnotes.app`, `https://campusnotes.app`, plus the Amplify URL as fallback. The API itself still lives at `https://opennote-abdul.duckdns.org/api` (moving it to e.g. `api.campusnotes.app` is a separate, later change). Verified live 2026-12-12: root resolves via ALIAS to CloudFront, `www` returns HTTP 200 over HTTPS.
 
