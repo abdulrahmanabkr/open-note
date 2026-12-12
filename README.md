@@ -13,7 +13,7 @@ Built with **React + TypeScript** (frontend), **Node.js + Express** (backend) an
 | API (EC2 + nginx) | <https://opennote-abdul.duckdns.org/api> |
 | Health check | <https://opennote-abdul.duckdns.org/api/health> |
 
-> **Branding note.** The product is presented as **CampusNotes** (previously OpenNote, then NoteSpace — the public web domain is `campusnotes.app`, a Namecheap domain connected to Amplify as a manual/external-DNS custom domain; both the root and `www` serve the same app, with `www` as the canonical address used in links). Some production identifiers intentionally keep the historical `opennote` spelling — the API hostname `opennote-abdul.duckdns.org`, the database and user `opennote`, the PM2 process `opennote-api`, the repository `open-note`, the Firebase project `opennote-61195`, the `localStorage` key `opennote.token`, and the demo `@opennote.app` accounts. These are infrastructure and compatibility identifiers, not user-facing branding; renaming them would require coordinated DNS, database, authentication and deployment changes.
+> **Branding note.** The product is presented as **CampusNotes** (previously OpenNote, then NoteSpace — the public web domain is `campusnotes.app`, a Namecheap domain connected to Amplify as a manual/external-DNS custom domain; both the root and `www` serve the same app, with `www` as the canonical address used in links). Some production identifiers intentionally keep the historical `opennote` spelling — the API hostname `opennote-abdul.duckdns.org`, the database and user `opennote`, the PM2 process `opennote-api`, the repository `open-note`, the Firebase project `opennote-61195`, the `localStorage` key `opennote.token`, and the local-seed-only demo `@opennote.app` accounts. These are infrastructure and compatibility identifiers, not user-facing branding; renaming them would require coordinated DNS, database, authentication and deployment changes.
 
 ---
 
@@ -64,7 +64,7 @@ Built with **React + TypeScript** (frontend), **Node.js + Express** (backend) an
 - Colourful design system (violet/pink/amber/teal gradients) with light and dark sections.
 - URL-driven filters, so a search result can be bookmarked or shared.
 - Accessible forms with inline validation, toasts for feedback and friendly empty/error states.
-- Seeded demo content (8 notes, 5 announcements, 8 accounts) and local sample note pages.
+- Seeded demo content for local development (8 notes, 5 announcements, 8 accounts) and local sample note pages.
 
 ---
 
@@ -233,11 +233,11 @@ Set `DB_PORT=3307` in `backend/.env` to use it.
 | Student | `david@opennote.app` | `Student1234!` |
 | Student | `fatima@opennote.app` | `Student1234!` |
 
-The login screen has buttons that fill the student and admin demo credentials for you. Those buttons only appear in local development (`npm run dev`) — production builds hide them. Set `VITE_SHOW_DEMO_ACCOUNTS=true` if you ever need them in a deployed build.
+There are no demo quick-fill buttons on the login screen. In local development, type one of the seeded credentials above into the form manually.
 
-> The seeded accounts themselves are inserted by `npm run db:seed`. They still exist in the database until you delete them; hiding the buttons does not disable the logins. Seeded accounts are inserted with `email_verified = 1`, so they skip the verification step.
+> The seeded accounts are inserted by `npm run db:seed` on a fresh database (mainly for local development) with `email_verified = 1`, so they skip the verification step.
 
-> **Production cleanup:** the demo superadmin `admin@opennote.app` was removed from the production database on 2026-12-04, leaving `abdulrahmanabkr015@gmail.com` as the only superadmin. The other seeded demo accounts still exist in production. Re-running `npm run db:seed` on a fresh database recreates all of them, including the demo superadmin.
+> **Production cleanup:** all demo accounts were removed from the production database — the demo superadmin `admin@opennote.app` on 2026-12-04, and the remaining seeded accounts (`updates@`, `zara@`, `fatima@`, `aisha@`, `grace@`, `chinedu@`, all `@opennote.app`) on 2026-12-12, along with the 6 notes published by the demo students. Announcements they authored remain, showing as CampusNotes team posts. Real accounts were untouched, leaving `abdulrahmanabkr015@gmail.com` as the only superadmin. Do not run `npm run db:seed` against production: on a fresh database it recreates these demo accounts (they are local-development fixtures).
 
 ---
 
@@ -278,7 +278,6 @@ The no-key bot layer (form tokens, honeypot, login lockout) is **always on** and
 | Variable | Purpose |
 | --- | --- |
 | `VITE_API_URL` | Full API base **including `/api`**, e.g. `https://opennote-abdul.duckdns.org/api` |
-| `VITE_SHOW_DEMO_ACCOUNTS` | Optional. Set to `true` to show the demo quick-fill buttons in a production build. `npm run dev` always shows them; production builds hide them by default. |
 | `VITE_FIREBASE_API_KEY` | Optional. Firebase web-app config; analytics stays off unless the API key, project ID, app ID and measurement ID are all set. |
 | `VITE_FIREBASE_AUTH_DOMAIN` | Optional. Firebase auth domain from the copied web-app config. |
 | `VITE_FIREBASE_PROJECT_ID` | Optional. Firebase project ID. |
@@ -1147,10 +1146,10 @@ curl -s http://127.0.0.1:4000/api/health
 # 2. Public HTTPS
 curl -s https://opennote-abdul.duckdns.org/api/health
 
-# 3. Real login
+# 3. Real login (use a real verified account — demo accounts no longer exist in production)
 curl -s -X POST https://opennote-abdul.duckdns.org/api/auth/login \
   -H 'Content-Type: application/json' \
-  -d '{"email":"zara@opennote.app","password":"Student1234!"}'
+  -d '{"email":"<your-verified-admin-email>","password":"<your-admin-password>"}'
 
 # 4. CORS preflight from the Amplify origin
 curl -s -D - -o /dev/null -X OPTIONS https://opennote-abdul.duckdns.org/api/auth/login \
@@ -1183,14 +1182,14 @@ curl -s -o /dev/null -w '%{http_code}\n' -X POST https://opennote-abdul.duckdns.
 
 Then open the emailed link, confirm it lands on the Amplify `/verify-email` page, and check that login now returns a token. Use a mailbox you can actually read — Resend's shared sandbox sender only delivers to the Resend account owner.
 
-The smoke test registers a temporary account, asserts that login is blocked with 403, and resends the verification link. In development it follows `devVerifyUrl` to complete verification; in production the link only exists in the email, so the authenticated checks continue with the seeded student.
+The smoke test registers a temporary account, asserts that login is blocked with 403, and resends the verification link. In development it follows `devVerifyUrl` to complete verification; in production the link only exists in the email, so the authenticated checks continue with the seeded student. Note the smoke test assumes a seeded demo student exists, i.e. it is meant for a locally seeded (or staging) database — against production, where the demo accounts were removed on 2026-12-12, it will fail at the seeded-student login. Use the manual `TOKEN` example below with a real verified account instead.
 
 Notifications (after Resend and/or Telegram are configured):
 
 ```bash
 TOKEN=$(curl -s -X POST https://opennote-abdul.duckdns.org/api/auth/login \
   -H 'Content-Type: application/json' \
-  -d '{"email":"zara@opennote.app","password":"Student1234!"}' | sed -n 's/.*"token":"\([^"]*\)".*/\1/p')
+  -d '{"email":"<your-verified-admin-email>","password":"<your-admin-password>"}' | sed -n 's/.*"token":"\([^"]*\)".*/\1/p')
 
 curl -s https://opennote-abdul.duckdns.org/api/notifications/settings \
   -H "Authorization: Bearer $TOKEN"
@@ -1218,7 +1217,7 @@ Then open **Profile → Notifications**, connect Telegram if enabled, publish a 
 | Database | MariaDB 10.11.19, database `opennote`, user `opennote` |
 | Email delivery | Resend, sender `CampusNotes <onboarding@resend.dev>` (sandbox; only the Resend account owner can receive until a domain is verified) |
 | Notifications | Email on by default; Telegram opt-in via a bot deep link; publish and new-registration events are sent in the background |
-| Superadmins | `abdulrahmanabkr015@gmail.com` only; demo superadmin `admin@opennote.app` removed 2026-12-04 |
+| Superadmins | `abdulrahmanabkr015@gmail.com` only; demo superadmin `admin@opennote.app` removed 2026-12-04, all remaining demo accounts removed 2026-12-12 (with their 6 demo-student notes) |
 | Analytics | Firebase project `opennote-61195`, measurement `G-FYBEFG4KBC`; config committed in `frontend/.env.production`; DebugView uses per-event `debug_mode` (commit `d547221`), verified 2026-12-08 with a `204` `collect` response containing `ep.debug_mode=true` |
 | Telegram bot | `@opennotebot`, webhook `https://opennote-abdul.duckdns.org/api/telegram/webhook` |
 | Process manager | pm2 7.1.2, unit `pm2-ec2-user.service` |
@@ -1531,8 +1530,7 @@ Start with the [verification checklist](#verify-analytics-end-to-end). The rows 
 - [x] Telegram connection codes are single-use, expire after 15 minutes, and are stored only as SHA-256 hashes
 - [x] Notifications go only to verified email addresses and to chats the user explicitly connected; both channels can be paused
 - [x] New-registration alerts are restricted to verified `superadmin` accounts and respect their channel preferences
-- [x] Demo superadmin removed from production; the real account is the only superadmin
-- [ ] Remove the remaining seeded demo accounts from production if they are not needed
+- [x] Demo accounts removed from production (superadmin 2026-12-04; remaining seeded accounts and their notes 2026-12-12); demo quick-fill UI removed from the login page
 - [x] Telegram chat IDs are never returned by the API, and one chat can only link to one account
 - [x] Uploads validated by MIME type, extension and size
 - [x] Signed, time-limited form tokens on registration, login, note writes and announcement writes; tampered or stale tokens are rejected

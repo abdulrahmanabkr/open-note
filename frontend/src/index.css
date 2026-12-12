@@ -2167,52 +2167,6 @@ ul {
   text-decoration: underline;
 }
 
-.demo-box {
-  margin-top: 20px;
-  padding: 14px 16px;
-  border: 1px dashed var(--line-strong);
-  border-radius: 12px;
-  background: rgba(242, 241, 234, 0.5);
-}
-
-.demo-box__label {
-  font-size: 10.5px;
-  font-weight: 700;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  color: var(--muted);
-}
-
-.demo-box__buttons {
-  display: flex;
-  gap: 8px;
-  margin: 9px 0 8px;
-}
-
-.demo-box__buttons button {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 6px 11px;
-  border: 1px solid var(--line-strong);
-  border-radius: 8px;
-  background: var(--surface);
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--ink-soft);
-  cursor: pointer;
-}
-
-.demo-box__buttons button:hover {
-  border-color: var(--brand-mid);
-  color: var(--brand);
-}
-
-.demo-box p {
-  font-size: 10.5px;
-  color: var(--muted);
-}
-
 .form__fineprint {
   font-size: 11.5px;
   color: var(--muted);
@@ -4701,17 +4655,6 @@ body {
 .note-row:hover {
   border-color: #d8ccf4;
   box-shadow: 0 22px 45px -36px rgba(109, 40, 217, 0.55);
-}
-
-.demo-box {
-  background: linear-gradient(135deg, #faf7ff, #fff5fb);
-  border-color: #ddd0fb;
-}
-
-.demo-box__buttons button:hover {
-  border-color: #c4b5fd;
-  background: var(--brand-soft);
-  color: var(--brand);
 }
 
 .dropzone {

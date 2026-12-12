@@ -4,22 +4,11 @@ import { ApiError } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import { Honeypot } from '../components/Honeypot';
-import { BookIcon, CheckIcon, SearchIcon, UploadIcon } from '../components/Icons';
+import { BookIcon, SearchIcon, UploadIcon } from '../components/Icons';
 import { TurnstileField } from '../components/Turnstile';
 import { trackEvent } from '../lib/analytics';
 import { useFormToken } from '../lib/form-guard';
 import { safeNextPath } from '../lib/format';
-
-const DEMO_ACCOUNTS = [
-  { label: 'Student demo', email: 'zara@opennote.app', password: 'Student1234!' },
-  { label: 'Admin demo', email: 'admin@opennote.app', password: 'Admin1234!' },
-];
-
-// The quick-fill buttons are a development convenience only. They are removed
-// from production builds; set VITE_SHOW_DEMO_ACCOUNTS=true to force them on
-// (for example in a staging build).
-const SHOW_DEMO_ACCOUNTS =
-  import.meta.env.DEV || import.meta.env.VITE_SHOW_DEMO_ACCOUNTS === 'true';
 
 export function LoginPage() {
   const { login, resendVerification, user } = useAuth();
@@ -87,12 +76,6 @@ export function LoginPage() {
       setResendState('idle');
       notify('Could not resend the email. Please try again shortly.');
     }
-  };
-
-  const fillDemo = (account: (typeof DEMO_ACCOUNTS)[number]) => {
-    setEmail(account.email);
-    setPassword(account.password);
-    setError(null);
   };
 
   return (
@@ -200,20 +183,6 @@ export function LoginPage() {
               {submitting ? 'Signing in…' : 'Log in'}
             </button>
           </form>
-
-          {SHOW_DEMO_ACCOUNTS ? (
-            <div className="demo-box">
-              <span className="demo-box__label">Try a seeded account</span>
-              <div className="demo-box__buttons">
-                {DEMO_ACCOUNTS.map((account) => (
-                  <button key={account.email} type="button" onClick={() => fillDemo(account)}>
-                    <CheckIcon size={14} /> {account.label}
-                  </button>
-                ))}
-              </div>
-              <p>Student: zara@opennote.app · Admin: admin@opennote.app</p>
-            </div>
-          ) : null}
 
           <p className="auth__switch">
             New here? <Link to={`/register${next !== '/dashboard' ? `?next=${encodeURIComponent(next)}` : ''}`}>Create an account</Link>
