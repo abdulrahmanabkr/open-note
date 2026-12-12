@@ -253,7 +253,7 @@ There are no demo quick-fill buttons on the login screen. In local development, 
 | `APP_URL` | yes | `http://localhost:5173` | Public web-app URL used in verification links (no trailing slash) |
 | `JWT_SECRET` | **yes** | dev fallback | Signing key for sessions and form tokens; **required** when `NODE_ENV=production` |
 | `RESEND_API_KEY` | production | — | Resend API key used to send verification and notification emails |
-| `MAIL_FROM` | production | `CampusNotes <onboarding@resend.dev>` | Sender shown in emails; must be a verified Resend domain |
+| `MAIL_FROM` | production | `CampusNotes <no-reply@campusnotes.app>` | Sender shown in emails; must be a verified Resend domain |
 | `TELEGRAM_BOT_TOKEN` | for Telegram | — | Bot token from [@BotFather](https://t.me/BotFather) |
 | `TELEGRAM_BOT_USERNAME` | for Telegram | — | Bot username without `@`, used in the connection link |
 | `TELEGRAM_WEBHOOK_SECRET` | recommended | — | Random string Telegram must send with every webhook call |
@@ -403,7 +403,7 @@ When a note is published (`POST /api/notes`) or an admin publishes an announceme
 - Delivery runs in the background after the publish response, with a small concurrency limit. Email sends are spaced globally to stay under Resend's 10 requests/second limit. Telegram calls retry transient network or server errors up to three times. Failures are logged as `[notify]` and `[mail]`/`[telegram]` lines and never block publishing.
 - The webhook is registered automatically at startup when `TELEGRAM_BOT_TOKEN` is set, using `${PUBLIC_API_URL}/telegram/webhook` and the optional secret header.
 
-> **Resend sandbox:** until a sending domain is verified, Resend only delivers to the address that owns the Resend account. Email notifications to other students will fail with a `403` from Resend until `MAIL_FROM` uses a verified domain.
+> **Sending domain:** production mail is sent from the verified `campusnotes.app` domain in Resend (`MAIL_FROM=CampusNotes <no-reply@campusnotes.app>`; DKIM at `resend._domainkey`, SPF/MX on the `send` subdomain via Forge, DMARC `p=none`), so verification and notification emails deliver to any address. Without a verified domain, Resend's shared sandbox sender (`onboarding@resend.dev`) only delivers to the Resend account owner and rejects other recipients with `403`.
 
 ### Analytics
 
@@ -976,7 +976,7 @@ Registration creates an unverified account and emails a confirmation link. The A
    ```
 5. Register a throwaway account on the live site, confirm the email arrives, open the link, and sign in.
 
-**Testing without a verified domain:** Resend's shared `onboarding@resend.dev` sender only delivers to the email address that owns the Resend account. It is fine for a one-off test, but real students need a verified domain. In development (`NODE_ENV` not `production`) the API returns `devVerifyUrl` and logs the link, so no key is needed locally.
+**Sending mail:** production uses the verified `campusnotes.app` domain in Resend, so real students at any address receive mail. (Resend's shared `onboarding@resend.dev` sandbox sender only delivers to the Resend account owner; it remains only as the code default for local development without a key.) In development (`NODE_ENV` not `production`) the API returns `devVerifyUrl` and logs the link, so no key is needed locally.
 
 #### 2.8 Set up Telegram notifications
 
@@ -1182,7 +1182,7 @@ curl -s -o /dev/null -w '%{http_code}\n' -X POST https://opennote-abdul.duckdns.
   -d '{"email":"you@example.com","password":"Testing1234!"}'
 ```
 
-Then open the emailed link, confirm it lands on the Amplify `/verify-email` page, and check that login now returns a token. Use a mailbox you can actually read — Resend's shared sandbox sender only delivers to the Resend account owner.
+Then open the emailed link, confirm it lands on the Amplify `/verify-email` page, and check that login now returns a token. Use a mailbox you can actually read; production mail comes from the verified `campusnotes.app` domain, so any real address works (check spam for the first messages from a new domain).
 
 The smoke test registers a temporary account, asserts that login is blocked with 403, and resends the verification link. In development it follows `devVerifyUrl` to complete verification; in production the link only exists in the email, so the authenticated checks continue with the seeded student. Note the smoke test assumes a seeded demo student exists, i.e. it is meant for a locally seeded (or staging) database — against production, where the demo accounts were removed on 2026-12-12, it will fail at the seeded-student login. Use the manual `TOKEN` example below with a real verified account instead.
 
@@ -1197,7 +1197,7 @@ curl -s https://opennote-abdul.duckdns.org/api/notifications/settings \
   -H "Authorization: Bearer $TOKEN"
 ```
 
-Then open **Profile → Notifications**, connect Telegram if enabled, publish a note from another account, and check the API logs for `[notify] note …`. The email recipient must be allowed by Resend; with the sandbox sender that is only the Resend account owner.
+Then open **Profile → Notifications**, connect Telegram if enabled, publish a note from another account, and check the API logs for `[notify] note …`. The email recipient must be deliverable from the verified `campusnotes.app` domain (any real address works; first messages from a new domain may land in spam).
 
 ---
 
@@ -1217,7 +1217,7 @@ Then open **Profile → Notifications**, connect Telegram if enabled, publish a 
 | App directory | `/home/ec2-user/open-note` |
 | Uploads | `/home/ec2-user/open-note/backend/uploads` |
 | Database | MariaDB 10.11.19, database `opennote`, user `opennote` |
-| Email delivery | Resend, sender `CampusNotes <onboarding@resend.dev>` (sandbox; only the Resend account owner can receive until a domain is verified) |
+| Email delivery | Resend, sender `CampusNotes <no-reply@campusnotes.app>` (verified domain; DKIM/SPF/MX/DMARC in place) |
 | Notifications | Email on by default; Telegram opt-in via a bot deep link; publish and new-registration events are sent in the background |
 | Superadmins | `abdulrahmanabkr015@gmail.com` only; demo superadmin `admin@opennote.app` removed 2026-12-04, all remaining demo accounts removed 2026-12-12 (with their 6 demo-student notes) |
 | Analytics | Firebase project `opennote-61195`, measurement `G-FYBEFG4KBC`; config committed in `frontend/.env.production`; DebugView uses per-event `debug_mode` (commit `d547221`), verified 2026-12-08 with a `204` `collect` response containing `ep.debug_mode=true` |
@@ -1452,7 +1452,7 @@ That message comes from `fetch` throwing — it never received an HTTP response.
 | --- | --- | --- |
 | Registration succeeds but no email arrives | `RESEND_API_KEY` missing/invalid, or the key lacks sending access | Check `pm2 logs opennote-api` for `[mail]` lines, fix `.env`, restart with `--update-env` |
 | Resend returns `403` / `domain is not verified` | `MAIL_FROM` uses a domain that is not verified in Resend | Verify the domain's DNS records, or use an address on the verified domain |
-| Only the Resend account owner receives mail | Sender is `onboarding@resend.dev` (shared sandbox) | Verify a domain and set `MAIL_FROM=CampusNotes <no-reply@yourdomain.com>` |
+| Mail rejected / only the Resend account owner receives mail | `MAIL_FROM` uses the shared `onboarding@resend.dev` sandbox sender, or an unverified domain | Verify the domain in Resend and set `MAIL_FROM=CampusNotes <no-reply@campusnotes.app>`, then restart the API |
 | Link opens `localhost:5173` | `APP_URL` was not set in production | Set `APP_URL` to the Amplify URL and restart pm2 |
 | "This verification link is invalid or has expired" | Link is older than 24 hours, already used, or was replaced by a resend | Request a new link from the login or registration page |
 | "Resend verification email" appears to do nothing | 60-second cooldown returns the same success response to prevent account enumeration | Wait a minute and try again |
@@ -1468,7 +1468,7 @@ That message comes from `fetch` throwing — it never received an HTTP response.
 | Pressing Start does nothing | Webhook not registered, or `PUBLIC_API_URL` is wrong | Check `getWebhookInfo`; confirm `PUBLIC_API_URL` is the HTTPS API base ending in `/api` |
 | Telegram chat already connected | Chat ID is linked to another account | Disconnect it from the other account first |
 | Telegram message never arrives | Telegram toggle off, chat disconnected, or bot blocked | Reconnect in Profile, enable the toggle, and send `/start` to the bot |
-| Email notification never arrives | Email toggle off, or Resend sandbox only allows the account owner | Enable email in Profile; verify a sending domain and update `MAIL_FROM` |
+| Email notification never arrives | Email toggle off, or `MAIL_FROM` not using a verified domain | Enable email in Profile; verify a sending domain and update `MAIL_FROM` |
 | `[notify]` log shows failures | Provider rejected the address/message | The publish still succeeds; fix Resend/Telegram configuration and retry with a new post |
 | Note/announcement publish is slow | Delivery is backgrounded, but a slow provider can delay logs | Check `[notify]`/`[mail]`/`[telegram]` lines; publishing itself should return immediately |
 
@@ -1569,7 +1569,7 @@ A `t3.small` upgrade adds roughly $7/month.
 - **Uploads on local disk.** Fine for one instance, but not shared and not replicated. Move to S3 (or EFS) before scaling out.
 - **No automated backups yet.** Add the cron script and EBS snapshots.
 - **1 GB RAM / 8 GB disk.** Swap is enabled, but large PDF uploads and heavy builds will be slow. `t3.small` + 25 GB is the recommended baseline.
-- **Email deliverability depends on Resend.** Production requires a verified sending domain; the shared `onboarding@resend.dev` sender only reaches the Resend account owner. Verification mail can still land in spam, so users are told to check that folder.
+- **Email deliverability depends on Resend.** Production now sends from the verified `campusnotes.app` domain, but a new domain has no sending reputation yet, so early verification and notification mail can land in spam — users are told to check that folder.
 - **Notifications are best-effort.** Delivery runs after the publish response with no retry queue or outbox; a provider outage or process restart can drop individual messages. Add a durable queue before relying on notifications for critical updates.
 - **Telegram requires a bot.** The administrator must create a bot with @BotFather and keep the webhook reachable over public HTTPS. Users without Telegram still receive email.
 - **Analytics is best-effort and needs a consent review.** Ad blockers, VPNs (Urban VPN is a known offender), privacy browsers, and network filters can drop GA hits. DebugView only shows hits carrying the per-event `debug_mode` flag, while ordinary traffic still reaches Realtime. A consent banner is not implemented yet.
