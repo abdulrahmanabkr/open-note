@@ -244,7 +244,7 @@ export function AdminPage() {
         <div>
           <span className="eyebrow">Admin console</span>
           <h1>Campus operations</h1>
-          <p>Post official updates and keep the NoteSpace community healthy.</p>
+          <p>Post official updates and keep the CampusNotes community healthy.</p>
         </div>
         <span className="admin-badge">
           <ShieldIcon size={17} /> {isSuperAdmin ? 'Superadmin access' : 'Admin access'}
@@ -496,7 +496,7 @@ export function AdminPage() {
               <UsersIcon size={18} />
             </span>
             <div>
-              <h2>People on NoteSpace</h2>
+              <h2>People on CampusNotes</h2>
               <p>
                 {isSuperAdmin
                   ? 'Search the directory, promote admins or remove accounts.'

@@ -1,5 +1,5 @@
 /**
- * NoteSpace API smoke test.
+ * CampusNotes API smoke test.
  *
  * Start the API first, then run:
  *   API_URL=http://localhost:4000 npm run smoke

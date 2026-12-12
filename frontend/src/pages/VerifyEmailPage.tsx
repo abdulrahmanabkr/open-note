@@ -30,7 +30,7 @@ export function VerifyEmailPage() {
         await verifyEmail(token);
         if (!active) return;
         setState('success');
-        notify('Email verified. Welcome to NoteSpace.');
+        notify('Email verified. Welcome to CampusNotes.');
         redirect = window.setTimeout(() => navigate('/dashboard', { replace: true }), 1500);
       } catch (err) {
         if (!active) return;

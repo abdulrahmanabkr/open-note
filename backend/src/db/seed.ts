@@ -359,9 +359,9 @@ const ANNOUNCEMENTS = [
     daysAgo: 2,
   },
   {
-    title: 'Campus print shop discount for NoteSpace users',
+    title: 'Campus print shop discount for CampusNotes users',
     body:
-      'MegaPrint (beside the main gate) is offering 20% off note printing for verified NoteSpace users until the end of the semester. Show the note page on your phone and mention NoteSpace at the counter.',
+      'MegaPrint (beside the main gate) is offering 20% off note printing for verified CampusNotes users until the end of the semester. Show the note page on your phone and mention CampusNotes at the counter.',
     category: 'business',
     pinned: 0,
     authorEmail: 'updates@opennote.app',
@@ -494,7 +494,7 @@ export async function seed(): Promise<void> {
       departmentId: science,
       level: null,
       matricNo: null,
-      bio: 'Faculty adviser for the NoteSpace programme. Posts academic and scholarship updates.',
+      bio: 'Faculty adviser for the CampusNotes programme. Posts academic and scholarship updates.',
     },
     {
       fullName: 'Tunde Bello',

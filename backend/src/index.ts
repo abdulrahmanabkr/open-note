@@ -128,7 +128,7 @@ async function start(): Promise<void> {
 
   const server = app.listen(config.port, () => {
     // eslint-disable-next-line no-console
-    console.log(`[api] NoteSpace listening on http://localhost:${config.port}`);
+    console.log(`[api] CampusNotes listening on http://localhost:${config.port}`);
   });
 
   // Registering is idempotent and keeps the webhook URL correct after a deploy.

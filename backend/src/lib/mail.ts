@@ -51,7 +51,7 @@ function renderVerificationHtml(name: string, url: string): string {
     <h1 style="margin:24px 0 12px;font-size:24px;line-height:1.25;color:#241a3d;">Verify your email address</h1>
     <p style="margin:0 0 12px;font-size:15px;line-height:1.6;">Hi ${safeName},</p>
     <p style="margin:0 0 24px;font-size:15px;line-height:1.6;">
-      Welcome to NoteSpace. Confirm this email address to activate your account and start sharing notes with your campus.
+      Welcome to CampusNotes. Confirm this email address to activate your account and start sharing notes with your campus.
     </p>
     <p style="margin:0 0 28px;">
       <a href="${safeUrl}" style="display:inline-block;padding:13px 26px;border-radius:10px;background:#7c3aed;color:#ffffff;font-size:15px;font-weight:600;text-decoration:none;">
@@ -66,7 +66,7 @@ function renderVerificationHtml(name: string, url: string): string {
     </p>
     <hr style="border:0;border-top:1px solid #ece6f8;margin:0 0 20px;" />
     <p style="margin:0;font-size:12px;line-height:1.6;color:#6b6480;">
-      If you did not create an NoteSpace account, you can safely ignore this email.
+      If you did not create a CampusNotes account, you can safely ignore this email.
     </p>
   `);
 }
@@ -75,11 +75,11 @@ function renderVerificationText(name: string, url: string): string {
   return [
     `Hi ${name || 'there'},`,
     '',
-    'Welcome to NoteSpace. Confirm your email address to activate your account:',
+    'Welcome to CampusNotes. Confirm your email address to activate your account:',
     url,
     '',
     `This link expires in ${config.emailVerification.ttlHours} hour(s).`,
-    'If you did not create an NoteSpace account, you can ignore this email.',
+    'If you did not create a CampusNotes account, you can ignore this email.',
   ].join('\n');
 }
 
@@ -155,7 +155,7 @@ export async function sendVerificationEmail(params: { to: string; name: string; 
   const { to, name, url } = params;
   return sendEmail({
     to,
-    subject: 'Verify your NoteSpace email address',
+    subject: 'Verify your CampusNotes email address',
     html: renderVerificationHtml(name, url),
     text: renderVerificationText(name, url),
   });
@@ -196,7 +196,7 @@ export async function sendNotificationEmail(message: NotificationEmail): Promise
     </p>
     <hr style="border:0;border-top:1px solid #ece6f8;margin:0 0 20px;" />
     <p style="margin:0;font-size:12px;line-height:1.6;color:#6b6480;">
-      You are receiving this because you enabled notifications on NoteSpace.
+      You are receiving this because you enabled notifications on CampusNotes.
       <a href="${manageUrl}" style="color:#7c3aed;">Manage or turn them off</a>.
     </p>
   `);

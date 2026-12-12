@@ -1,4 +1,4 @@
-# NoteSpace
+# CampusNotes
 
 A campus note-sharing platform where students publish lecture notes, handouts and past questions as page images, and every student on campus can find and read them. A separate admin noticeboard carries school, educational and business updates.
 
@@ -8,11 +8,12 @@ Built with **React + TypeScript** (frontend), **Node.js + Express** (backend) an
 
 | Part | URL |
 | --- | --- |
+| Web app (custom domain) | <https://www.campusnotes.app> |
 | Web app (AWS Amplify) | <https://main.d31yx1pzrkrp7o.amplifyapp.com> |
 | API (EC2 + nginx) | <https://opennote-abdul.duckdns.org/api> |
 | Health check | <https://opennote-abdul.duckdns.org/api/health> |
 
-> **Branding note.** The product is presented as **NoteSpace**. Some production identifiers intentionally keep the historical `opennote` spelling — the API hostname `opennote-abdul.duckdns.org`, the database and user `opennote`, the PM2 process `opennote-api`, the repository `open-note`, the Firebase project `opennote-61195`, the `localStorage` key `opennote.token`, and the demo `@opennote.app` accounts. These are infrastructure and compatibility identifiers, not user-facing branding; renaming them would require coordinated DNS, database, authentication and deployment changes.
+> **Branding note.** The product is presented as **CampusNotes** (previously OpenNote, then NoteSpace — the public web domain is `campusnotes.app`, a Namecheap domain connected to Amplify as a manual/external-DNS custom domain; `www` is canonical and the root redirects to it). Some production identifiers intentionally keep the historical `opennote` spelling — the API hostname `opennote-abdul.duckdns.org`, the database and user `opennote`, the PM2 process `opennote-api`, the repository `open-note`, the Firebase project `opennote-61195`, the `localStorage` key `opennote.token`, and the demo `@opennote.app` accounts. These are infrastructure and compatibility identifiers, not user-facing branding; renaming them would require coordinated DNS, database, authentication and deployment changes.
 
 ---
 
@@ -194,7 +195,7 @@ On this development machine MySQL runs on port **3307** with its data directory 
 ```ini
 # ~/.config/systemd/user/opennote-mysql.service
 [Unit]
-Description=NoteSpace development MySQL (port 3307)
+Description=CampusNotes development MySQL (port 3307)
 
 [Service]
 Type=simple
@@ -252,7 +253,7 @@ The login screen has buttons that fill the student and admin demo credentials fo
 | `APP_URL` | yes | `http://localhost:5173` | Public web-app URL used in verification links (no trailing slash) |
 | `JWT_SECRET` | **yes** | dev fallback | Signing key for sessions and form tokens; **required** when `NODE_ENV=production` |
 | `RESEND_API_KEY` | production | — | Resend API key used to send verification and notification emails |
-| `MAIL_FROM` | production | `NoteSpace <onboarding@resend.dev>` | Sender shown in emails; must be a verified Resend domain |
+| `MAIL_FROM` | production | `CampusNotes <onboarding@resend.dev>` | Sender shown in emails; must be a verified Resend domain |
 | `TELEGRAM_BOT_TOKEN` | for Telegram | — | Bot token from [@BotFather](https://t.me/BotFather) |
 | `TELEGRAM_BOT_USERNAME` | for Telegram | — | Bot username without `@`, used in the connection link |
 | `TELEGRAM_WEBHOOK_SECRET` | recommended | — | Random string Telegram must send with every webhook call |
@@ -405,7 +406,7 @@ When a note is published (`POST /api/notes`) or an admin publishes an announceme
 
 ### Analytics
 
-NoteSpace sends Google Analytics 4 events through Firebase Analytics. Analytics is **optional and inert by default**: it only initialises when all four required values (`VITE_FIREBASE_API_KEY`, `VITE_FIREBASE_PROJECT_ID`, `VITE_FIREBASE_APP_ID`, `VITE_FIREBASE_MEASUREMENT_ID`) are present. If the config is missing, an ad blocker blocks the SDK, or the browser is unsupported, the module becomes a no-op and the app keeps working normally.
+CampusNotes sends Google Analytics 4 events through Firebase Analytics. Analytics is **optional and inert by default**: it only initialises when all four required values (`VITE_FIREBASE_API_KEY`, `VITE_FIREBASE_PROJECT_ID`, `VITE_FIREBASE_APP_ID`, `VITE_FIREBASE_MEASUREMENT_ID`) are present. If the config is missing, an ad blocker blocks the SDK, or the browser is unsupported, the module becomes a no-op and the app keeps working normally.
 
 Production settings:
 
@@ -433,7 +434,7 @@ No emails, names, passwords, or note contents are sent. Events carry only IDs, r
 
 #### Debug mode and DebugView
 
-DebugView only lists hits that carry a debug flag. NoteSpace supports two ways to enable it:
+DebugView only lists hits that carry a debug flag. CampusNotes supports two ways to enable it:
 
 - **One session:** open the app with `?debug_mode=true` (or `?debug=1`).
 - **Persistent:** run `localStorage.setItem('debug_mode', 'true')` in the console and reload. Turn it off with `localStorage.removeItem('debug_mode')`.
@@ -543,7 +544,7 @@ Limits are fixed-window, keyed by client IP, and stored in memory:
 **Enable Turnstile (optional)**
 
 1. Open the [Cloudflare dashboard](https://dash.cloudflare.com/) → **Turnstile** → **Add widget**.
-2. Name it `NoteSpace`, add the hostnames `main.d31yx1pzrkrp7o.amplifyapp.com` and `opennote-abdul.duckdns.org` (and `localhost` if you want it in development), and choose **Managed** mode.
+2. Name it `CampusNotes`, add the hostnames `www.campusnotes.app`, `campusnotes.app`, `main.d31yx1pzrkrp7o.amplifyapp.com` and `opennote-abdul.duckdns.org` (and `localhost` if you want it in development), and choose **Managed** mode.
 3. Copy the **Site Key** and **Secret Key**.
 4. Add both to `backend/.env`:
    ```env
@@ -931,13 +932,13 @@ Create `backend/.env` (`chmod 600`):
 ```env
 NODE_ENV=production
 PORT=4000
-CLIENT_ORIGIN=https://main.d31yx1pzrkrp7o.amplifyapp.com
-APP_URL=https://main.d31yx1pzrkrp7o.amplifyapp.com
+CLIENT_ORIGIN=https://www.campusnotes.app,https://campusnotes.app,https://main.d31yx1pzrkrp7o.amplifyapp.com
+APP_URL=https://www.campusnotes.app
 
 JWT_SECRET=<openssl rand -hex 32>
 
 RESEND_API_KEY=<re_...>
-MAIL_FROM=NoteSpace <no-reply@yourdomain.com>
+MAIL_FROM=CampusNotes <no-reply@yourdomain.com>
 
 DB_HOST=127.0.0.1
 DB_PORT=3306
@@ -962,11 +963,11 @@ Registration creates an unverified account and emails a confirmation link. The A
 2. Add the DNS records Resend shows (SPF, DKIM and, for the root domain, DMARC) at your DNS provider. Wait until the domain status is **Verified**.
 3. Create an API key under **API Keys** with **Sending access**, then set in `backend/.env`:
    ```env
-   APP_URL=https://main.d31yx1pzrkrp7o.amplifyapp.com
+   APP_URL=https://www.campusnotes.app
    RESEND_API_KEY=re_xxxxxxxxxxxxxxxx
-   MAIL_FROM=NoteSpace <no-reply@yourdomain.com>
+   MAIL_FROM=CampusNotes <no-reply@yourdomain.com>
    ```
-   `MAIL_FROM` must use the verified domain. `APP_URL` is the public frontend URL, so links open the Amplify site rather than localhost.
+   `MAIL_FROM` must use the verified domain. `APP_URL` is the public frontend URL (the `www.campusnotes.app` custom domain), so links open the public site rather than localhost.
 4. Restart and confirm the key is loaded:
    ```bash
    pm2 restart opennote-api --update-env
@@ -996,7 +997,7 @@ Registration creates an unverified account and emails a confirmation link. The A
    curl -s "https://api.telegram.org/bot<token>/getWebhookInfo"
    ```
    It should show the DuckDNS URL, no `last_error_message`, and pending updates near zero.
-5. Sign in to NoteSpace, open **Profile → Notifications**, click **Connect Telegram**, press **Start** in the bot, and return to the page. It polls until the chat is linked.
+5. Sign in to CampusNotes, open **Profile → Notifications**, click **Connect Telegram**, press **Start** in the bot, and return to the page. It polls until the chat is linked.
 6. Publish a test note or announcement from a second account and confirm the Telegram message arrives.
 
 If automatic registration fails (for example the API cannot reach Telegram), register it manually:
@@ -1205,6 +1206,7 @@ Then open **Profile → Notifications**, connect Telegram if enabled, publish a 
 | --- | --- |
 | Amplify app ID | `d31yx1pzrkrp7o` |
 | Amplify URL | `https://main.d31yx1pzrkrp7o.amplifyapp.com` |
+| Custom domain | `campusnotes.app` (Namecheap registrar/DNS, Amplify manual external-DNS custom domain; `www` canonical, root redirects to `www`) |
 | AWS region / AZ | `eu-north-1` / `eu-north-1b` |
 | EC2 instance | `i-052e732064f7b8ff2` (t3.micro, Amazon Linux 2023.12) |
 | Elastic IP | `13.62.101.92` |
@@ -1214,7 +1216,7 @@ Then open **Profile → Notifications**, connect Telegram if enabled, publish a 
 | App directory | `/home/ec2-user/open-note` |
 | Uploads | `/home/ec2-user/open-note/backend/uploads` |
 | Database | MariaDB 10.11.19, database `opennote`, user `opennote` |
-| Email delivery | Resend, sender `NoteSpace <onboarding@resend.dev>` (sandbox; only the Resend account owner can receive until a domain is verified) |
+| Email delivery | Resend, sender `CampusNotes <onboarding@resend.dev>` (sandbox; only the Resend account owner can receive until a domain is verified) |
 | Notifications | Email on by default; Telegram opt-in via a bot deep link; publish and new-registration events are sent in the background |
 | Superadmins | `abdulrahmanabkr015@gmail.com` only; demo superadmin `admin@opennote.app` removed 2026-12-04 |
 | Analytics | Firebase project `opennote-61195`, measurement `G-FYBEFG4KBC`; config committed in `frontend/.env.production`; DebugView uses per-event `debug_mode` (commit `d547221`), verified 2026-12-08 with a `204` `collect` response containing `ep.debug_mode=true` |
@@ -1222,6 +1224,16 @@ Then open **Profile → Notifications**, connect Telegram if enabled, publish a 
 | Process manager | pm2 7.1.2, unit `pm2-ec2-user.service` |
 | Certificate | Let's Encrypt, expires 2027-02-20, auto-renew enabled |
 | Runtime versions | Node 20.20.2, nginx 1.30.7, certbot 2.6.0 |
+
+**Custom-domain DNS (Namecheap → Amplify, manual/external DNS).** The Amplify custom domain was added with *Manual configuration*, so DNS stays at Namecheap (**Advanced DNS → Host Records**). Namecheap quirks: the **Host** field takes only the part before the domain (Namecheap appends `campusnotes.app` itself), values must not end with a trailing dot, and Namecheap's equivalent of Amplify's **ANAME** is **ALIAS**. Records in place:
+
+| Namecheap Type | Host | Value | Purpose |
+| --- | --- | --- | --- |
+| `CNAME` | `_490d510626360c5a9f196fd12814bd87` | `_589683d317768389a48b2f4b94eed88f.wzccmgtwzk.acm-validations.aws` | ACM certificate validation — **never delete** (needed for auto-renewal) |
+| `CNAME` | `www` | `d11gfb504ccix.cloudfront.net` | Serves `www.campusnotes.app` (canonical) |
+| `ALIAS` | `@` | `d11gfb504ccix.cloudfront.net` | Root `campusnotes.app`, redirected by Amplify to `www` |
+
+Backend `.env` matches: `APP_URL=https://www.campusnotes.app` and `CLIENT_ORIGIN` allows `https://www.campusnotes.app`, `https://campusnotes.app`, plus the Amplify URL as fallback. The API itself still lives at `https://opennote-abdul.duckdns.org/api` (moving it to e.g. `api.campusnotes.app` is a separate, later change). Verified live 2026-12-12: root resolves via ALIAS to CloudFront, `www` returns HTTP 200 over HTTPS.
 
 Secrets (JWT key, DB password, Resend API key) live only in `/home/ec2-user/open-note/backend/.env` on the instance.
 
@@ -1439,7 +1451,7 @@ That message comes from `fetch` throwing — it never received an HTTP response.
 | --- | --- | --- |
 | Registration succeeds but no email arrives | `RESEND_API_KEY` missing/invalid, or the key lacks sending access | Check `pm2 logs opennote-api` for `[mail]` lines, fix `.env`, restart with `--update-env` |
 | Resend returns `403` / `domain is not verified` | `MAIL_FROM` uses a domain that is not verified in Resend | Verify the domain's DNS records, or use an address on the verified domain |
-| Only the Resend account owner receives mail | Sender is `onboarding@resend.dev` (shared sandbox) | Verify a domain and set `MAIL_FROM=NoteSpace <no-reply@yourdomain.com>` |
+| Only the Resend account owner receives mail | Sender is `onboarding@resend.dev` (shared sandbox) | Verify a domain and set `MAIL_FROM=CampusNotes <no-reply@yourdomain.com>` |
 | Link opens `localhost:5173` | `APP_URL` was not set in production | Set `APP_URL` to the Amplify URL and restart pm2 |
 | "This verification link is invalid or has expired" | Link is older than 24 hours, already used, or was replaced by a resend | Request a new link from the login or registration page |
 | "Resend verification email" appears to do nothing | 60-second cooldown returns the same success response to prevent account enumeration | Wait a minute and try again |
@@ -1477,7 +1489,7 @@ Start with the [verification checklist](#verify-analytics-end-to-end). The rows 
 | No events in DebugView or Realtime | Wrong Firebase property, Analytics not enabled, or an ad blocker | Confirm `G-FYBEFG4KBC` under GA4 **Admin → Data streams**, enable Google Analytics in Firebase, and disable blockers |
 | Console shows `chrome-extension://…/executors/200.js` and `reading 'M_ID'` on every request | **Urban VPN Proxy** (extension ID `eppiocemhmnlbhjplcgkofciiegomcon`) wraps `fetch`/XHR and its tracker blocking can drop Analytics requests | Disable Urban VPN for the site (or pause its Advanced Protection), or retest in a clean profile/incognito window with extensions off |
 
-> **Known extension conflict:** the `M_ID` error is thrown by Urban VPN Proxy's `executors/200.js`, not by NoteSpace. It does not break the app by itself, but the same extension can block `google-analytics.com` and `firebaseinstallations.googleapis.com`. If DebugView stays empty while that error appears, disable Urban VPN, hard-refresh with `?debug_mode=true`, and confirm the `collect` body contains `ep.debug_mode=true`.
+> **Known extension conflict:** the `M_ID` error is thrown by Urban VPN Proxy's `executors/200.js`, not by CampusNotes. It does not break the app by itself, but the same extension can block `google-analytics.com` and `firebaseinstallations.googleapis.com`. If DebugView stays empty while that error appears, disable Urban VPN, hard-refresh with `?debug_mode=true`, and confirm the `collect` body contains `ep.debug_mode=true`.
 
 ### Uploads and proxying
 

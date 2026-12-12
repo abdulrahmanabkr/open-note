@@ -22,7 +22,7 @@ export function AnnouncementCard({
       <h3>{announcement.title}</h3>
       <p>{compact ? clampText(announcement.body, 120) : clampText(announcement.body, 340)}</p>
       <footer>
-        <span>{announcement.author?.fullName ?? 'NoteSpace team'}</span>
+        <span>{announcement.author?.fullName ?? 'CampusNotes team'}</span>
         <span className="dot" />
         <time dateTime={announcement.createdAt}>{formatRelative(announcement.createdAt)}</time>
       </footer>

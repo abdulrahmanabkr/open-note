@@ -1,4 +1,4 @@
--- NoteSpace schema (MySQL 8+)
+-- CampusNotes schema (MySQL 8+)
 -- Tables only. The database itself is created by `npm run db:init`.
 
 CREATE TABLE IF NOT EXISTS schools (

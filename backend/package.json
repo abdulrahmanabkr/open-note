@@ -2,7 +2,7 @@
   "name": "opennote-backend",
   "version": "1.0.0",
   "private": true,
-  "description": "NoteSpace REST API — Express + MySQL",
+  "description": "CampusNotes REST API — Express + MySQL",
   "main": "dist/index.js",
   "scripts": {
     "dev": "tsx watch src/index.ts",
