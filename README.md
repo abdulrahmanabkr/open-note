@@ -1234,7 +1234,7 @@ Then open **Profile → Notifications**, connect Telegram if enabled, publish a 
 | `CNAME` | `www` | `d11gfb504ccix.cloudfront.net` | Serves `www.campusnotes.app` (canonical) |
 | `ALIAS` | `@` | `d11gfb504ccix.cloudfront.net` | Root `campusnotes.app` (serves the same app; canonical links use `www`) |
 
-Backend `.env` matches: `APP_URL=https://www.campusnotes.app` and `CLIENT_ORIGIN` allows `https://www.campusnotes.app`, `https://campusnotes.app`, plus the Amplify URL as fallback. The API itself still lives at `https://opennote-abdul.duckdns.org/api` (moving it to e.g. `api.campusnotes.app` is a separate, later change). Verified live 2026-12-12: root resolves via ALIAS to CloudFront, `www` returns HTTP 200 over HTTPS.
+Backend `.env` matches: `APP_URL=https://www.campusnotes.app` and `CLIENT_ORIGIN` allows `https://www.campusnotes.app`, `https://campusnotes.app`, plus the Amplify URL as fallback. The API itself still lives at `https://opennote-abdul.duckdns.org/api` (moving it to e.g. `api.campusnotes.app` is a separate, later change). Verified live 2026-12-12: root resolves via ALIAS to CloudFront, `www` returns HTTP 200 over HTTPS. `amplify.yml` also sets `Cache-Control: ... s-maxage=0, must-revalidate` for `/index.html` and all SPA routes (catch-all `**` pattern), overriding Amplify's default 1-year shared-cache `s-maxage` — otherwise CDN edges can serve a stale `index.html` that references hashed CSS/JS assets deleted by the latest deploy (browser 404s). Hashed files under `/assets/*` are served as immutable.
 
 Secrets (JWT key, DB password, Resend API key) live only in `/home/ec2-user/open-note/backend/.env` on the instance.
 
