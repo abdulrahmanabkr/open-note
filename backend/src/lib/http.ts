@@ -67,8 +67,12 @@ export function toInt(value: unknown, fallback: number | null = null): number | 
 }
 
 /** Shared error handler: turns ApiError/ZodError/multer errors into JSON. */
-export function errorHandler(err: unknown, _req: Request, res: Response, _next: NextFunction): void {
+export function errorHandler(err: unknown, req: Request, res: Response, _next: NextFunction): void {
   if (err instanceof ApiError) {
+    if (err.status === 422) {
+      // Field-level messages only (no user input), safe to log for diagnosis.
+      console.warn(`[api] validation failed ${req.method} ${req.originalUrl}: ${JSON.stringify(err.details ?? err.message)}`);
+    }
     res.status(err.status).json({ message: err.message, details: err.details });
     return;
   }
@@ -79,6 +83,7 @@ export function errorHandler(err: unknown, _req: Request, res: Response, _next: 
       const key = issue.path.join('.') || 'form';
       if (!details[key]) details[key] = issue.message;
     }
+    console.warn(`[api] validation failed ${req.method} ${req.originalUrl}: ${JSON.stringify(details)}`);
     res.status(422).json({ message: 'Please check the highlighted fields.', details });
     return;
   }

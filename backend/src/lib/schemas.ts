@@ -13,8 +13,15 @@ export const registerSchema = z.object({
   password: z.string().min(8, 'Password must be at least 8 characters.').max(72),
   schoolId: optionalId,
   departmentId: optionalId,
-  level: z.string().trim().max(10).optional(),
-  matricNo: z.string().trim().max(40).optional(),
+  level: z.preprocess(
+    (value) => (value === '' || value === null || value === undefined ? undefined : value),
+    z.string().trim().max(10).optional(),
+  ),
+  // The frontend sends null when the optional field is left blank.
+  matricNo: z.preprocess(
+    (value) => (value === '' || value === null || value === undefined ? undefined : value),
+    z.string().trim().max(40).optional(),
+  ),
 });
 
 export const loginSchema = z.object({
