@@ -339,6 +339,7 @@ export function ProfilePage() {
               <label className="field">
                 <span className="field__label">Matric / student ID</span>
                 <input value={form.matricNo} onChange={(event) => set('matricNo', event.target.value)} />
+                <span className="field__hint">Only visible to you and admins — never shown to other students.</span>
               </label>
             </div>
 

@@ -389,6 +389,8 @@ All filters combine with AND and are mirrored in the URL on the frontend.
 
 In development (`NODE_ENV` not `production`) the API also returns `devVerifyUrl` and logs the link, so the flow can be tested without a Resend key. Production never exposes it.
 
+**Matriculation-number privacy.** Registration optionally collects a matric/student ID (`matricNo`, maximum 40 characters; it can also be set or changed later on the Profile page). It is treated as private data: the API returns it only in the owner's own responses (register/login/`GET /auth/me`/profile updates, shown on the student's Profile and Dashboard) and to `admin`/`superadmin` accounts (admin user directory and search, plus the superadmin-only new-registration alert). Public note and announcement payloads use explicit publisher/author fields that never include it, and `GET /api/auth/lookup/:id` is restricted to admin roles — a student cannot read another student's matric number through the API.
+
 > Accounts that existed before this feature was added are marked verified by the migration, so existing users are not locked out.
 
 ### Notifications
@@ -1531,6 +1533,7 @@ Start with the [verification checklist](#verify-analytics-end-to-end). The rows 
 - [x] Notifications go only to verified email addresses and to chats the user explicitly connected; both channels can be paused
 - [x] New-registration alerts are restricted to verified `superadmin` accounts and respect their channel preferences
 - [x] Demo accounts removed from production (superadmin 2026-12-04; remaining seeded accounts and their notes 2026-12-12); demo quick-fill UI removed from the login page
+- [x] Matriculation numbers are private: returned only to the account owner and to admins; public note/announcement payloads omit them and `/api/auth/lookup` is admin-only
 - [x] Telegram chat IDs are never returned by the API, and one chat can only link to one account
 - [x] Uploads validated by MIME type, extension and size
 - [x] Signed, time-limited form tokens on registration, login, note writes and announcement writes; tampered or stale tokens are rejected

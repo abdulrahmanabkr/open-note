@@ -111,6 +111,7 @@ export function DashboardPage() {
               {[levelLabel(user?.level), user?.departmentName, user?.schoolName].filter(Boolean).join(' · ') ||
                 'Add your class details to help readers find your notes.'}
             </p>
+            {user?.matricNo ? <p className="muted">Matric no. {user.matricNo}</p> : null}
             <Link to="/profile" className="text-link">
               Edit profile →
             </Link>

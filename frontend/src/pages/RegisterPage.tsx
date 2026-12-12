@@ -341,6 +341,7 @@ export function RegisterPage() {
                   onChange={(event) => set('matricNo', event.target.value)}
                   placeholder="CSC/22/1043"
                 />
+                <span className="field__hint">Only visible to you and admins — never shown to other students.</span>
               </label>
             </div>
 

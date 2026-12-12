@@ -12,6 +12,7 @@ export interface PublicUser {
   departmentId: number | null;
   departmentName: string | null;
   level: string | null;
+  /** Private: returned only to the owner and to admins. Never add to public payloads (notes/announcements use explicit publisher/author fields). */
   matricNo: string | null;
   bio: string | null;
   avatarPath: string | null;

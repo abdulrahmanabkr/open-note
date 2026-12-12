@@ -20,7 +20,7 @@ import {
 import { findUserById, findUserWithPassword, mapUser } from '../lib/users';
 import { rateLimit } from '../lib/rate-limit';
 import { assertTurnstile } from '../lib/turnstile';
-import { requireAuth } from '../middleware/auth';
+import { requireAuth, requireRole } from '../middleware/auth';
 import { deleteUpload, uploadAvatar } from '../middleware/upload';
 
 export const authRouter = Router();
@@ -351,10 +351,11 @@ authRouter.delete(
   }),
 );
 
-/** Lightweight directory helper used by the admin users table. */
+/** Admin-only user lookup. Returns the full record, including the matric number, so it must never be reachable by students. */
 authRouter.get(
   '/lookup/:id',
   requireAuth,
+  requireRole('admin', 'superadmin'),
   asyncHandler(async (req, res) => {
     const user = await findUserById(Number(req.params.id));
     if (!user) throw new ApiError(404, 'User not found.');
